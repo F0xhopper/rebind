@@ -60,7 +60,7 @@ Word error rate on each set, what each reader did with the 170 words printed wit
 - The four at the top misread no word of body text on these pages. What is left in their counts is page furniture (a signature mark, a Greek catchword, a word broken across the page end) and, for Haiku, two words run together. On the two Latin pages, which have no key, Sonnet and GPT-6.2 Sol match Opus word for word and Haiku swapped one word (`aeternum` for `aeviternum`).
 - Some counts are not misreadings: Mistral's and PaddleOCR-VL's on the 1920s pages are footnotes written in a different order, and most of GPT-6 Luna's there is one footnote out of order.
 - Gemini read three of the four 1757 pages (Google refused the fourth), and its 1876 figure falls to 0.16% when the prompt does not mention the long s.
-- The Claude readings were made through subagents of this session, so their cost was not measured; `docs/PLAN.md` estimates it. The other costs are measured token counts at list prices.
+- The Claude rows were made through subagents of this session, not the API. **Through the API, Haiku at its default effort does worse on the long-s pages**: see "Claude through the API" below. The other costs are measured token counts at list prices.
 - As the judge in the settling step: Claude Opus and Sonnet 51 of 51, GPT-6.2 Sol 49, Claude Haiku 26, Gemini 3.5 Flash-Lite 20.
 
 ### Set 1: four pages against the answer key
@@ -271,6 +271,28 @@ Run on 31 December through OpenAI's Responses API with `store` set to false, one
 - **Neither model refused a page** in 36 requests, including the 1757 page Gemini would not read.
 - **Cost.** At the default image detail a page is sent at full size: 7,000 to 13,900 input tokens, against about 1,080 for Gemini. Eighteen pages cost $0.45 with Sol (169,696 input and 11,359 output tokens) and $0.04 with Luna (the same input, 43,422 output tokens, three quarters of them reasoning). For a 400-page book that is about $10 and $0.85, or half that through the batch route. A lower image detail was not tried.
 
+### Claude through the API (hosted)
+
+The Claude readings in the overview were made by subagents of a session, not through the paid API. `claude_ocr.py` repeats the test through the API, with full-size images and the same instructions as the other hosted readers. All 18 pages were read by Haiku; the eight long-s pages were repeated, and read once by Sonnet.
+
+| Reader, through the API | Set 1 | Set 2 (1757) | Set 3 (1876) | Set 3 (1743) | Long s kept, of 170 | 400 pages like these | Seconds a page |
+|---|---|---|---|---|---|---|---|
+| Haiku 5.5, default effort (medium), run 1 | 0.07% | 2.3% | 0.00% | 1.14% | 116 | $0.35 to $0.41 | 4 |
+| the same, run 2 | | 4.5% | | 0.38% | 118 | | |
+| Haiku 5.5, high effort, run 1 | 0.63% | 0.6% | 0.00% | 0.19% | 168 | $0.55 to $0.62 | 8 to 11 |
+| the same, run 2 | | 1.0% | | 0.19% | 168 | | |
+| the same, run 3 | | 1.3% | | 1.33% | 167 | | |
+| Haiku 5.5, thinking off | 0.14% | 4.2% | 0.00% | 7.59% | 76 | | |
+| Sonnet 5.6, default effort | | 0.4% | | 0.00% | 170 | $5.53 | 4 |
+
+- **On modern print the API result matches the subagent result.** Haiku misread no word of sets 1 and 1876 at any setting. The 0.63% is four words in a different order and a signature mark.
+- **On long-s print it does not.** At default effort Haiku wrote `f` for the long s in some words (`cafe` for `caſe`) and a plain `s` in many more, and two runs differed widely. The subagent run had kept all 170. The subagents had other instructions around them and could look at a page for longer, so their figures should not be used to predict the API's.
+- **High effort nearly removes the problem**: one or no long s read as `f` in each of three runs. Part of what remains in the counts is page furniture.
+- **Kraken flagged every misread word.** Over the six Haiku runs on the eight long-s pages, Kraken as second reading flagged 111 of 114 differences from the key. The three it did not flag are one place, where a word broken across the page end runs into the catchword.
+- **Thinking must stay on.** With it off, Haiku returned 281 words of a Latin page of about 1,300 and still reported a normal finish. Only a coverage check would notice.
+- As the settling judge through the API, Sonnet chose the printed text in 49 of 51 cases at default effort (one reply had no usable answer, and one accepted `fort` for `ſort` where neither reading was right) and in 51 of 51 at high effort, at 0.26 cents a case. One run each.
+- The whole test cost about 46 cents. Costs are measured tokens at list prices, on pages of 100 to 380 words; the two Latin pages cost about half a cent each.
+
 ### Google Cloud Vision (hosted, conventional)
 
 Google's document text detection is a conventional OCR service: it returns a box and a confidence for every word and symbol, which is what a second reading needs. Run through `images:annotate` with a service account (`google_vision_ocr.py`); an API key made for Gemini was refused. About one second a page.
@@ -403,14 +425,14 @@ When the two readings differ, the plan cuts the printed line out of the page and
 - **With a Claude reading first, there is little to settle.** Only 11 of the 51 cases arise from a Claude first reading, on sixteen pages, and in all of them Claude was right and Kraken wrong. Sonnet and Opus kept the Claude reading in all 11; GPT-6.2 Sol and Haiku gave up 2 each and Gemini 6. The other 40 cases come from the other first readers, 28 of them from Mistral.
 - What this means for the plan: the settling step works, but only with a judge at the level of Claude Sonnet or GPT-6.2 Sol. A judge from another maker is possible. Here it did slightly worse than a Claude model judging, and both its misses overruled a first reading that was right. Flags are few (0.2 to 4.2 a page with Kraken second), so the stronger judge costs little: the 51 cases cost GPT-6.2 Sol 6.5 cents (30,244 input and 460 output tokens).
 
-Limits of this test: the cases are few and of few kinds, with thirty of the same kind from two books. The Claude answers came from one subagent per model, which was given the strips and nothing else, not from the paid API. The plan wants the judge to be a different model from the first reader, so that the two do not share a blind spot; the judges from other makers were GPT-6.2 Sol and the cheapest Gemini, and the larger Gemini could not be reached. And this test cannot show a blind spot shared by reader and judge, because the Claude first readings made no error for the judge to catch.
+Limits of this test: the cases are few and of few kinds, with thirty of the same kind from two books. The Claude answers in the table came from one subagent per model, which was given the strips and nothing else; Sonnet was then asked through the API too (see "Claude through the API"). The plan wants the judge to be a different model from the first reader, so that the two do not share a blind spot; the judges from other makers were GPT-6.2 Sol and the cheapest Gemini, and the larger Gemini could not be reached. And this test cannot show a blind spot shared by reader and judge, because the Claude first readings made no error for the judge to catch.
 
 ## Caveats
 
 1. **Small.** Sixteen pages with a key and two with a partial check, from five books: about 3,900 words with a key. Two clean books, of 1924 and 1876, supply two thirds of them.
 2. **The answer keys are mine.** For set 1 I aligned the readings, looked at the page image wherever any two disagreed, and wrote down what the page prints. For set 2 (h1 to h4) the key is the text all three Claude models agreed on, which I then read against the page images, with crops at full resolution wherever Tesseract or Kraken differed. So Opus's 0.0% on set 2 is partly true by construction. What is independent is that three models agreed on 702 words and that two classical engines confirm the same text. For set 3 I aligned thirteen readings of each page and looked at the page image wherever any one of them differed from the rest. Each time the image agreed with the Claude Opus reading, so the key files are that reading, and the Claude scores of 0.00% on set 3 are again partly true by construction. What is independent there: Sonnet and Haiku, reading separately, matched it word for word, and Kraken matched it in all but one word of the 1743 pages. The one doing the checking was also a Claude model, so a blind spot shared by Claude models would not show. A person should spot-check the keys before much is built on them. Since then GPT-6.2 Sol, a model from another maker, has read all eighteen pages: apart from three pieces of page furniture it agrees with the keys in every word on sets 1 to 3, and with the Opus reading in every word of the two Latin pages. That is the strongest independent check the keys have had, though two models can still share a mistake.
 3. **Agreed text is not proven text.** Where every reading agrees and is wrong, this method cannot see it.
-4. **The Claude readings did not go through the API.** They were made by subagents of the session that wrote this, one per model, each allowed only to open the images and write its own files. The session log records the model that answered (`claude-opus-5-6`, `claude-sonnet-5-6`, `claude-haiku-5-5`) and shows no other file was opened. The harness showed each image scaled to at most 1,568 pixels on its longer side (2,576 for the 1757 pages). An API run could send larger images and must be costed separately.
+4. **Most Claude readings did not go through the API.** Those under `claude_probe/` were made by subagents of the session that wrote this, one per model, each allowed only to open the images and write its own files. The session log records the model that answered (`claude-opus-5-6`, `claude-sonnet-5-6`, `claude-haiku-5-5`) and shows no other file was opened. The harness showed each image scaled to at most 1,568 pixels on its longer side (2,576 for the 1757 pages). The API runs, reported separately, sent the full images and gave worse results for Haiku on long-s pages.
 5. **Famous texts.** Aquinas and Burke are in every training set, and a model could in principle recall the words. Set 3 was added to test that, and the Claude models read it as well as the famous texts. Its limits: both books are cleanly printed, eight pages is few, and the works may exist in other copies that a model has seen, even though these scans are new.
 6. **Speed** is wall time on a laptop CPU, including model loading where the tool reloads per page (Kraken, Marker). It ranks the engines; it is not a tuned figure.
 7. **The local vision models were run on whole pages.** That is how LightOnOCR is meant to be used. PaddleOCR-VL is meant to be given regions cut out by its own layout model, which was not installed, so its footnote order and its failure on the dense Latin page may not happen in its full pipeline. LightOnOCR-3-4B was run with fewer image tokens than the 0.8B model (1,280 against 2,116), because the default was too slow on this machine, so the two are not compared like for like on the dense Latin pages. Not tested: Granite Docling v2 (its llama.cpp support is still an open pull request, so the stock server does not load it), and any quantisation other than those named.
@@ -420,7 +442,7 @@ Limits of this test: the cases are few and of few kinds, with thirty of the same
 ## Reproducing
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install pillow rapidfuzz tesserocr kraken cryptography   # about 1 GB with PyTorch
+python3 -m venv .venv && .venv/bin/pip install pillow rapidfuzz tesserocr kraken cryptography anthropic   # about 1 GB with PyTorch
 cd experiments/pilot
 sh fetch.sh                       # 31 pages and OCR files, about 50 MB
 sh run_engines.sh                 # hOCR parse, Apple Vision, Marker (Marker downloads model weights; see below)
@@ -453,6 +475,9 @@ GEMINI_API_KEY=... python gemini_ocr.py gemini35lite --model gemini-3.5-flash-li
 GEMINI_API_KEY=... python gemini_ocr.py gemini35lite_modern --model gemini-3.5-flash-lite --modern --only leaf0060 leaf0100 leaf0141 leaf0144
 OPENAI_API_KEY=... python openai_ocr.py gpt62sol --model gpt-6.2-sol       # paid: about 2.5 cents a page
 OPENAI_API_KEY=... python openai_ocr.py gpt6luna --model gpt-6-luna        # paid: about 0.2 cents a page
+python claude_ocr.py haiku55api --model claude-haiku-5-5       # paid: about 0.1 cents a page; signs in with `ant auth login` or ANTHROPIC_API_KEY
+python claude_ocr.py haiku55api_high --model claude-haiku-5-5 --effort high
+python claude_ocr.py sonnet56api --model claude-sonnet-5-6 --only burke0030 burke0060 burke0100 burke0150 ingram0020 ingram0040 ingram0060 ingram0080      # paid: about 1.4 cents a page
 GOOGLE_CREDENTIALS_JSON="$(cat service-account.json)" python google_vision_ocr.py      # paid after 1,000 pages a month
 python score_vlm.py               # add  -v  to list every error
 
@@ -467,6 +492,7 @@ python tworeads.py                # add  -v  to list the errors no second readin
 python settle.py cases            # the settling test: writes settle/cases.json and the line strips under data/settle/
 GEMINI_API_KEY=... python settle.py ask gemini-3.5-flash-lite      # paid: one small request a case
 OPENAI_API_KEY=... python settle.py ask gpt-6.2-sol --model gpt-6.2-sol     # paid: about 0.13 cents a case
+python settle.py ask claude-sonnet-api-high --model claude-sonnet-5-6 --effort high      # paid: about 0.26 cents a case
 python settle.py score            # add  -v  to list each judge's wrong choices,  --first claude  for the cases a Claude reading gives rise to
 ```
 

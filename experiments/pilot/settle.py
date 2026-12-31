@@ -3,6 +3,7 @@
   python settle.py cases                                   # build the cases and the line strips
   GEMINI_API_KEY=... python settle.py ask NAME --model gemini-3.5-flash-lite     # paid: one small request a case
   OPENAI_API_KEY=... python settle.py ask NAME --model gpt-6.2-sol               # the same, to an OpenAI model
+  python settle.py ask NAME --model claude-sonnet-5-6                            # the same, to a Claude model
   python settle.py score [-v] [--first claude]             # score every settle/answers/*.json
 
 A case is one place, on a page that has an answer key (sets 1, 2 and 3), where a first reading by a vision
@@ -16,7 +17,7 @@ printed. It is not told which reading came from which engine, and never sees the
 `cases` writes settle/cases.json (with the key and the kind of case) and, under data/settle/, ask.json (what
 a judge is given: no key) and the strips. Answers are JSON lists of {"id", "choice", "text"}.
 """
-import os, sys, re, json, time, base64, hashlib, difflib, argparse, collections, urllib.request
+import os, sys, re, json, time, base64, hashlib, difflib, argparse, collections, concurrent.futures, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from readings import key, DATA, TRUTH_LEAVES
@@ -159,18 +160,30 @@ def openai_reply(c, model, k):
     u = r.get('usage') or {}
     return O.reply_text(r)[0], {'in': u.get('input_tokens', 0), 'out': u.get('output_tokens', 0)}
 
-def ask(name, model):
-    """Put every case not yet answered to a hosted model: an OpenAI model if its name starts with gpt, otherwise Gemini."""
-    var, reply = ('OPENAI_API_KEY', openai_reply) if model.startswith('gpt') else ('GEMINI_API_KEY', gemini_reply)
-    k = os.environ.get(var)
-    if not k: sys.exit('set ' + var)
+def claude_reply(c, model, k, effort=None):
+    """k is an Anthropic client here, not a key."""
+    import claude_ocr as C
+    try: m, text = C.ask(k, model, [C.image_part(c['strip']), {'type': 'text', 'text': INSTRUCTIONS.format(A=c['A'], B=c['B'])}], 8000, effort)
+    except Exception as e: print(c['id'], 'FAILED', type(e).__name__, str(e)[:200]); return None, {}
+    if m.stop_reason != 'end_turn': print(c['id'], 'stopped:', m.stop_reason)
+    return text, {'in': m.usage.input_tokens, 'out': m.usage.output_tokens}
+
+def ask(name, model, effort=None):
+    """Put every case not yet answered to a hosted model: Claude or an OpenAI model by its name, otherwise Gemini."""
+    if model.startswith('claude'):
+        import claude_ocr
+        k, reply, workers = claude_ocr.client(), (lambda c, m, k: claude_reply(c, m, k, effort)), 6
+    else:
+        var, reply = ('OPENAI_API_KEY', openai_reply) if model.startswith('gpt') else ('GEMINI_API_KEY', gemini_reply)
+        k, workers = os.environ.get(var), 1
+        if not k: sys.exit('set ' + var)
     os.makedirs(ANSWERS, exist_ok=True); path = os.path.join(ANSWERS, name + '.json')
     asked = json.load(open(os.path.join(OUT, 'ask.json'), encoding='utf-8')); ids = {c['id'] for c in asked}
     done = {a['id']: a for a in json.load(open(path, encoding='utf-8')) if a['id'] in ids} if os.path.exists(path) else {}
     used = collections.Counter()
-    for c in asked:
-        if c['id'] in done: continue
-        text, usage = reply(c, model, k)
+    todo = [c for c in asked if c['id'] not in done]
+    pool = concurrent.futures.ThreadPoolExecutor(workers)
+    for c, (text, usage) in zip(todo, pool.map(lambda c: reply(c, model, k), todo)):
         if text is None: continue
         used.update(usage)
         choice, said = parse(text); done[c['id']] = {'id': c['id'], 'choice': choice, 'text': said}
@@ -207,7 +220,8 @@ def score(verbose, first=None):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(); ap.add_argument('cmd', choices=('cases', 'ask', 'score')); ap.add_argument('name', nargs='?')
     ap.add_argument('--model', default='gemini-3.5-flash-lite'); ap.add_argument('-v', action='store_true')
+    ap.add_argument('--effort', help='ask, Claude only: the default is the model\'s own (medium)')
     ap.add_argument('--first', help='score: only cases whose first reading starts with this name, e.g. claude'); a = ap.parse_args()
     if a.cmd == 'cases': build()
-    elif a.cmd == 'ask': ask(a.name or a.model, a.model)
+    elif a.cmd == 'ask': ask(a.name or a.model, a.model, a.effort)
     else: score(a.v, a.first)

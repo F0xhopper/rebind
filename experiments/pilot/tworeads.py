@@ -40,6 +40,7 @@ def set1(n):
     R['tesseract'] = box('tess_eng'); R['kraken'] = box('kraken_ppocr'); R['google vision'] = box('gvision')
     R['gemini flash-lite'] = vlm('gemini35lite'); R['lightonocr-3 4b'] = vlm('lighton4b')
     R['gpt-6.2 sol'] = vlm('gpt62sol'); R['gpt-6 luna'] = vlm('gpt6luna')
+    R['claude haiku api'] = vlm('haiku55api')
     return R
 
 def set2(h):
@@ -54,7 +55,7 @@ def set2(h):
     for m in ('haiku', 'sonnet', 'opus'):
         R['claude ' + m] = trim(join_lines([l.rstrip('\n') for l in open(os.path.join(HERE, 'hard', 'claude_probe', m, h + '.txt'), encoding='utf-8') if l.strip()]))
     for label, name in (('lightonocr-3 0.8b', 'lighton08'), ('paddleocr-vl 1.8', 'paddle18_page'), ('mistral ocr 4.1', 'mistral'), ('gemini flash-lite', 'gemini35lite'), ('lightonocr-3 4b', 'lighton4b'),
-                        ('gpt-6.2 sol', 'gpt62sol'), ('gpt-6 luna', 'gpt6luna')):
+                        ('gpt-6.2 sol', 'gpt62sol'), ('gpt-6 luna', 'gpt6luna'), ('claude haiku api', 'haiku55api')):
         l = V.read(name, page); R[label] = l and trim(join_lines([V.unspace(x) for x in l]))
     R['tesseract'] = box('tess_enm'); R['kraken'] = box('kraken_catmus'); R['google vision'] = box('gvision')
     return R
@@ -67,7 +68,7 @@ def set3(u):
     for k in ('tesseract eng', 'tesseract enm', 'kraken catmus-print', 'kraken pp-ocrv6'): R.pop(k)
     return {k: v and ['Cæliac' if key(w) == 'coeliac' else w for w in plain(v)] for k, v in R.items()}     # u6: either ligature is accepted
 
-FIRST = ('claude haiku', 'claude sonnet', 'claude opus', 'gpt-6.2 sol', 'gpt-6 luna', 'gemini flash-lite', 'mistral ocr 4.1', 'lightonocr-3 4b', 'lightonocr-3 0.8b', 'paddleocr-vl 1.8')
+FIRST = ('claude haiku api', 'claude haiku', 'claude sonnet', 'claude opus', 'gpt-6.2 sol', 'gpt-6 luna', 'gemini flash-lite', 'mistral ocr 4.1', 'lightonocr-3 4b', 'lightonocr-3 0.8b', 'paddleocr-vl 1.8')
 SECOND = ('tesseract', 'kraken', 'google vision', 'lightonocr-3 0.8b', 'paddleocr-vl 1.8')
 def main():
     for title, pages, load, note in (('set 1, 1920s English (second readings: tesseract eng, kraken pp-ocrv6)', TRUTH_LEAVES, set1, ''),
