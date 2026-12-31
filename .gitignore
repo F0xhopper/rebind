@@ -1,0 +1,17 @@
+# Local environments and downloaded tools
+.venv/
+.tools/
+
+# Per-book working data: page images, OCR readings, caches, built books
+work/
+experiments/**/data/
+*.epub
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# macOS
+.DS_Store
