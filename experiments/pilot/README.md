@@ -1,6 +1,6 @@
 # Pilot: small measurements behind the research
 
-These are the experiments referred to as "measured" in [`docs/RESEARCH.md`](../../docs/RESEARCH.md). They are small: ten pages with a checked answer key, 31 pages compared engine against engine. They were run on 30 and 31 December 2026 on an Apple M4 Pro laptop (12 cores, 24 GB). They are evidence for choosing what to test properly, not a benchmark.
+These are the experiments referred to as "measured" in [`docs/RESEARCH.md`](../../docs/RESEARCH.md). They are small: sixteen pages with a checked answer key, two more compared against one reading, 31 pages compared engine against engine. They were run on 30 and 31 December 2026 on an Apple M4 Pro laptop (12 cores, 24 GB). They are evidence for choosing what to test properly, not a benchmark.
 
 Nothing here is pipeline code.
 
@@ -18,10 +18,15 @@ Nothing here is pipeline code.
 | `vote.py`, `vote4.py`, `analyse.py`, `sheet.py` | Engine-against-engine comparisons on 21 pages; `sheet.py` prints one page line by line |
 | `local_vlm.py`, `score_vlm.py` | Read the pages with a local vision model served by llama.cpp, and score the result |
 | `mistral_ocr.py`, `mistral_conf.py` | Read the pages with Mistral's hosted OCR, and test its word confidence scores against its errors |
+| `gemini_ocr.py` | Read the pages with a Gemini model through Google's hosted API |
+| `google_vision_ocr.py` | Read the pages with Google Cloud Vision, a hosted conventional engine that returns word boxes |
 | `tworeads.py` | Counts how many of a first reading's errors a second reading would flag |
+| `settle.py` | The settling step: cuts out the printed line at each place two readings differ, and scores a judge's choice between them |
 | `truth/` | The answer key for four pages of the 1920s book |
 | `claude_probe/` | What four Claude models wrote when asked to transcribe those four pages |
 | `hard/` | A second set: four pages printed in 1757 with the long s, two Latin pages from 1882 in two columns |
+| `unseen/` | A third set: eight pages from two books added to the Archive in December 2026, with their answer key, the Claude readings and a scorer |
+| `settle/` | The settling test's cases and each judge's answers |
 | `data/` | Page images and engine outputs. Not in git (see "What is not committed") |
 
 ## The pages
@@ -29,6 +34,8 @@ Nothing here is pipeline code.
 **Set 1, clean 1920s print with footnotes.** *The Summa Contra Gentiles*, first book, English Dominican translation, Burns Oates & Washbourne, 1924. Internet Archive item `summacontragenti01thomuoft`: 240 leaves scanned at 400 ppi in 2008, with the Archive's 2008 ABBYY text. Many pages print several footnotes side by side on one line (140 of 240 leaves have a footnote line holding two or more notes), which is the layout that broke the earlier Marker-based workflow.
 
 **Set 2, harder pages** (`hard/`). Four pages of Burke's *Philosophical Enquiry*, London 1757 (`enqphilosophical00burkrich`, 500 ppi): long s, catchwords, a drop capital, a symbol footnote, two printer's errors. Two pages of the Leonine edition of Aquinas, volume 4, Rome 1882 (`operaomniaiussui04thom`, 300 ppi): dense Latin in two columns with margin notes and a critical apparatus.
+
+**Set 3, two obscure books in new scans** (`unseen/`). Both are Wellcome Library scans at 360 ppi that were added to the Internet Archive in December 2026, after every model tested here was trained, and showed no downloads. The works are little known, though other copies of them may exist elsewhere. Four pages of Samuel Parker, *On the effects of certain mental and bodily states upon the imagination*, printed in Birmingham by Josiah Allen in 1876 (`b20405169`): plain prose, proper names, one footnote with verse in small type. Four pages of Dale Ingram, *An essay on the cause and seat of the gout*, Reading 1743 (`b3054726x_0001`): long s, italics, Latin terms, catchwords and signature marks.
 
 ## Results
 
@@ -179,45 +186,194 @@ Run on 31 December through `POST /v1/ocr` with model `mistral-ocr-latest`, one p
 - **Its confidence scores rank the doubtful words but do not find the dangerous ones** (`mistral_conf.py`, set 2). A cut-off of 0.99 catches 24 of its 28 wrong words and flags 105 of the 710 words on the four pages. A cut-off of 0.90 catches 15 and flags 57. It gave `imagine` 0.981, `fame` 0.998 and `miftake` 0.999.
 - **Its layout labels are right on the 1920s pages and unsafe on the 1757 pages.** On the two 1920s pages checked, running heads came back as `header`, every footnote as `references` and the signature mark as `footer`. On one 1757 page the symbol footnote was typed `footer` together with the catchword and signature mark, so with `extract_footer` on it left the text; on another the footnote and catchword were plain `text`. The pipeline has to do its own labelling and leave that option off.
 
+### LightOnOCR-3-4B, the larger local model
+
+`mradermacher/LightOnOCR-3-4B-GGUF`, `Q4_K_M` text model and `f16` projector, 3.4 GB, a community conversion of `lightonai/LightOnOCR-3-4B` (Apache-2.0). Same server, prompt and settings as the 0.8B model, with one change that it needed: `--image-max-tokens 1280`.
+
+| Pages | Errors (sub/del/ins) | Word error rate | | Seconds a page |
+|---|---|---|---|---|
+| Set 1, 1920s English, 1,424 words | 1 / 0 / 0 | 0.07% | 24/24 footnote markers | 29 |
+| Set 2, London 1757, 685 words | 7 / 0 / 1 | 1.2% | long s: wrote s on 105 words, misread 1, kept none | 18 |
+| Set 2, Latin, against Claude Opus | | | 54 and 25 short differences a page | 79 to 139 |
+| Set 3, Birmingham 1876, 1,264 words | 0 / 0 / 0 | 0.00% | | 9 to 12 |
+| Set 3, Reading 1743, 527 words | 2 / 0 / 0 | 0.38% | long s: wrote s on 63 words, misread 1 | 7 |
+
+- **On modern print it matches Claude**: its one error on set 1 is the footnote number `1` read as `i`, and it left out the signature mark that most other readers copied.
+- **On old print it has the same habits as the small model.** It wrote `imagine` and `amounts` for the misprints `imagiue` and `amouuts`, `its` for the printed `it's` three times, and `s` for every long s. On the 1743 pages it wrote `scirrhou` for `ſcirrhous` and `abena` for the italic `ahena`.
+- **It is no better than the small model on dense Latin** at this image size: 54 and 25 differences from Claude Opus against the small model's 30 and 31.
+- **At the default image size it is not usable on this laptop.** With the default cap of 2,116 image tokens the first page took over ten minutes to encode (3.4 tokens a second), so that run was stopped. At 1,280 it encodes a page in under four seconds.
+- So the larger model buys one fewer error on clean modern pages for about five times the time and three times the download. For an offline mode the 0.8B model is the better choice.
+
+### Gemini (hosted)
+
+Run on 31 December through Google's Interactions API with `store` set to false, one page image per request at the default image size (about 1,080 image tokens a page), and the Claude prompt cut down to one page (`gemini_ocr.py`).
+
+**Gemini 3.5 Flash-Lite**
+
+| Pages | Errors (sub/del/ins) | Word error rate | | Seconds a page |
+|---|---|---|---|---|
+| Set 1, 1920s English, 1,424 words | 3 / 0 / 1 | 0.28% | 24/24 footnote markers | 3 to 16 |
+| Set 2, London 1757, three of four pages, 471 words | 4 / 1 / 1 | 1.3% | long s: kept 65 of 66, misread 1 | 2 |
+| Set 2, Latin, against Claude Opus | | | 7 and 17 short differences a page | 7 to 8 |
+| Set 3, Birmingham 1876, 1,264 words | 3 / 0 / 2 | 0.40% | | 3 to 21 |
+| Set 3, Reading 1743, 527 words | 2 / 0 / 0 | 0.38% | long s: kept 63 of 64, misread 1 | 2 to 5 |
+
+- **The closest to Claude of any other reader, on every set.** It kept the long s and both misprints (`ima-giue it amouuts`), and on Latin it differs from Claude Opus in fewer words than Mistral (16 and 14) or Tesseract (16 to 21).
+- **Google refused one page.** `burke0030`, a page of a book printed in 1757, came back four times as HTTP 400, "Request blocked due to copyright/recitation content". Nothing in the request can switch that off, so a pipeline that reads with Gemini needs a second reader for refused pages.
+- **Telling it about the long s made it write one where there is none.** The prompt says to write `ſ` where the page prints a long s. On six of the eight modern pages (1924 and 1876) it then wrote `ſ` for ordinary `s`, 272 times in all (`firſt`, `cauſe`, `diſeaſe`). The scorers fold `ſ` into `s`, so the table above does not count this. The Claude models were not given that sentence for the modern pages, so I ran the eight modern pages again without it (`--modern`): no `ſ` at all, set 1 at 3 / 0 / 2 (0.35%) and the 1876 pages at 1 / 0 / 1 (0.16%). All that is left on the 1876 pages is one dash, and on set 1 `i` for `1` twice, `ii` for `11`, a stray `1` and the signature mark. Two misreadings of the first run were the sentence at work (`theſ` for `these`, `feas` for `seas`) and did not come back; nor did the footnote asterisk read as the number 3, though with one run each that may be chance. So Gemini has to be told per book whether the long s is there, and told wrongly it does damage.
+- Its misreadings with the right prompt for each page: `ii` for `11` and `i` for `1` in footnote references, `HE` for `THE` at a drop capital, `I DEAS` in a heading, `fort` for `ſort`, `adipofa` for `adipoſa`, and `abena` for the italic `ahena`.
+- **Cost.** Seventeen pages used 22,097 input tokens and 10,933 output tokens, and no thinking tokens. At the list price of $0.30 and $2.50 per million tokens that is about 0.2 cents a page, or $0.80 for a 400-page book.
+
+**Gemini 3.8 Flash** read one page (`leaf0060`, no errors) in 160 seconds, using 2,578 thinking tokens for 468 of output. Every later request failed with HTTP 503 "currently experiencing high demand" or HTTP 429, including retries spread over three hours. Not measured.
+
+### Google Cloud Vision (hosted, conventional)
+
+Google's document text detection is a conventional OCR service: it returns a box and a confidence for every word and symbol, which is what a second reading needs. Run through `images:annotate` with a service account (`google_vision_ocr.py`); an API key made for Gemini was refused. About one second a page.
+
+| Pages | Places where it differs from the answer key | For comparison |
+|---|---|---|
+| Set 1, 1920s English, 1,400 words | 12 | Kraken 17, Tesseract 18 |
+| Set 2, London 1757, 685 words | 86 | Kraken 10, Tesseract `enm` 38 |
+| Set 3, Birmingham 1876, 1,264 words | 1 | Kraken 1, Tesseract 6 |
+| Set 3, Reading 1743, 527 words | 57 | Kraken 1, Tesseract `enm` 49 |
+
+- **On modern print it is the best conventional reader here.** All twelve of its differences on set 1 are in the footnotes: note numbers, and `I` for `1` in references. It misread no word of body text.
+- **It cannot read the long s.** It wrote `f` in 97 of 106 long-s words on the 1757 pages and 62 of 64 on the 1743 pages (`fame`, `thefe`, `Cafes`).
+- **It reads print showing through the paper.** On the 1743 pages it returned 31 words that are the other side of the leaf seen in mirror image (`olas vids zol`, `bebeib`).
+- So it is a good second reading for books after about 1800 and the wrong one for older books. See the next section for what that does to the number of flags.
+
+### Set 3: two obscure books in new scans
+
+The first two sets are famous texts, which a model could have memorised. These eight pages are from scans that went online after the models were trained (`unseen/`, scored by `unseen/score_unseen.py` under the same body-text rules as `score_vlm.py`). The Claude readings were made the same way as before, by one subagent per model that could open only the page images.
+
+**Birmingham 1876, four pages, 1,264 words**
+
+| Reader | Errors (sub/del/ins) | Word error rate |
+|---|---|---|
+| Claude Opus, Sonnet and Haiku | 0 / 0 / 0 each | 0.00% |
+| Mistral OCR 4.1 | 0 / 0 / 0 | 0.00% |
+| LightOnOCR-3-0.8B and 4B, PaddleOCR-VL-1.8 | 0 / 0 / 0 each | 0.00% |
+| Kraken PP-OCRv6 | 1 / 0 / 0 | 0.08% |
+| Google Cloud Vision | 1 / 0 / 1 | 0.16% |
+| Kraken CATMuS-Print | 4 / 0 / 0 | 0.32% |
+| Gemini 3.5 Flash-Lite | 3 / 0 / 2 | 0.40% |
+| Tesseract `eng` | 5 / 1 / 2 | 0.63% |
+
+**Reading 1743, four pages, 527 words, 64 with a long s**
+
+| Reader | Errors (sub/del/ins) | Word error rate | Long s: kept ſ / wrote s / misread |
+|---|---|---|---|
+| Claude Opus, Sonnet and Haiku | 0 / 0 / 0 each | 0.00% | 64 / 0 / 0 each |
+| Kraken CATMuS-Print | 1 / 0 / 0 | 0.19% | 0 / 64 / 0 |
+| Gemini 3.5 Flash-Lite | 2 / 0 / 0 | 0.38% | 63 / 0 / 1 |
+| LightOnOCR-3-4B | 2 / 0 / 0 | 0.38% | 0 / 63 / 1 |
+| Kraken PP-OCRv6 | 1 / 0 / 1 | 0.38% | 16 / 46 / 0 (2 mixed) |
+| PaddleOCR-VL-1.8 | 3 / 0 / 0 | 0.57% | 50 / 12 / 2 |
+| LightOnOCR-3-0.8B | 4 / 0 / 0 | 0.76% | 0 / 61 / 3 |
+| Mistral OCR 4.1 | 38 / 1 / 0 | 7.40% | 0 / 30 / 34 |
+| Tesseract `enm` | 50 / 8 / 8 | 12.5% | 47 / 0 / 17 |
+| Google Cloud Vision | 62 / 0 / 31 | 17.7% | 2 / 0 / 62 |
+| Tesseract `eng` | 88 / 3 / 5 | 18.2% | 0 / 0 / 64 |
+
+- **The Claude models read obscure books as well as famous ones.** All three made no word error on either book and kept all 64 long-s words. They also kept the unusual names and spellings as printed: `Ojibbeway`, `Frederic Alsop`, `Collisson`, `Histrio-mastix`, `ſtiled`, `Expence`, `Stipticity`. So the earlier scores were not memory of Aquinas and Burke.
+- **The other readers' habits carried over.** Mistral again read the long s as `f` in about half the words that have one (34 of 64). LightOnOCR again modernised: the small model wrote `styled` for `ſtiled`.
+- **One italic letter split the readers.** The 1743 book prints `tria Vaſaria ahena` in italic, where the italic `h` curls in at the foot. All three Claude models and Google Vision read `ahena`; Gemini, Mistral, both LightOnOCR models, PaddleOCR-VL and both Kraken models read `abena`. The same letter ends `Bath-` a few lines above, and the italic `b` of `Membrana` on another page has a different shape, so the key has `ahena`.
+- One ligature in the 1743 pages could be `æ` or `œ` (`Cæliac`); the scorer accepts both.
+- Clean 1876 print is easy for everything: the worst reader made eight errors in 1,264 words. It says little about which reader is best, only that none of them falls apart on a book it has not seen.
+
 ### Does a second reading catch the first reading's mistakes?
 
 `tworeads.py` takes each first reading's word errors against the answer key (note markers left out) and asks whether the second reading differs at that spot, so that a comparison would send it to be settled.
 
-| First reading | Errors on set 2 | Flagged by Tesseract `enm` | Flagged by Kraken CATMuS | Flagged by a second local vision model |
-|---|---|---|---|---|
-| Claude Opus | 0 | | | |
-| Claude Sonnet | 1 | 1 | 1 | 1 |
-| Claude Haiku | 2 | 2 | 2 | 2 |
-| Mistral OCR 4.1 | 32 | 31 | 30 | 28 |
-| LightOnOCR-3-0.8B | 8 | 8 | 6 | 5 |
-| PaddleOCR-VL-1.8 | 7 | 7 | 5 | 4 |
+**Set 2, London 1757** (errors, then how many of them each second reading flags)
 
-- The two that Kraken did not flag for each local model are the Greek catchword and the word broken across the page end. Neither is a misread word of body text.
-- The one Mistral error Tesseract did not flag is `fo` for `ſo`: both read the long s as `f` there. Kraken's CATMuS model, trained on old print, misread one of the 106 long-s words where Tesseract `enm` misread 14, so it is the better second reading for books with the long s.
-- **Two vision models do not check each other.** LightOnOCR and PaddleOCR-VL agree on `imagine` for the misprint `imagiue`, so comparing them finds nothing there. Tesseract and Kraken both read the misprint as printed. This is one case on four pages, but it is the failure the method is built around.
-- On set 1 the only errors left unflagged are the signature mark `9`, which Tesseract and both vision models also read, and the footnote number `1` read as `I`.
-- The work this makes for the settling step: a Claude reading against Kraken differs in 2.5 to 4.2 places a page, and against Tesseract in 4.2 to 9.8. A Mistral reading against Kraken differs in 5 places a page on set 1 and 9 on set 2.
+| First reading | Errors | Tesseract `enm` | Kraken CATMuS | Google Vision | LightOnOCR-3-0.8B as the second reading |
+|---|---|---|---|---|---|
+| Claude Opus | 0 | | | | |
+| Claude Sonnet | 1 | 1 | 1 | 1 | 1 |
+| Claude Haiku | 2 | 2 | 2 | 2 | 2 |
+| Gemini 3.5 Flash-Lite (three pages) | 4 | 4 | 3 | 3 | 3 |
+| LightOnOCR-3-4B | 7 | 7 | 7 | 7 | 5 |
+| PaddleOCR-VL-1.8 | 7 | 7 | 5 | 7 | 4 |
+| LightOnOCR-3-0.8B | 8 | 8 | 6 | 7 | (PaddleOCR-VL: 5) |
+| Mistral OCR 4.1 | 32 | 31 | 30 | 8 | 28 |
+
+**Set 3, Reading 1743**
+
+| First reading | Errors | Tesseract `enm` | Kraken CATMuS | Google Vision |
+|---|---|---|---|---|
+| Claude Opus, Sonnet, Haiku | 0 each | | | |
+| Gemini 3.5 Flash-Lite | 2 | 2 | 1 | 1 |
+| LightOnOCR-3-4B | 2 | 2 | 1 | 2 |
+| LightOnOCR-3-0.8B | 3 | 2 | 3 | 2 |
+| PaddleOCR-VL-1.8 | 3 | 3 | 2 | 1 |
+| Mistral OCR 4.1 | 35 | 33 | 34 | 12 |
+
+**Flags a page, with a Claude reading first** (the work this makes for the settling step)
+
+| Pages | Kraken | Tesseract | Google Vision |
+|---|---|---|---|
+| Set 1, 1920s English | 4.2 | 4.2 | 2.8 |
+| Set 2, London 1757 | 2.5 to 2.8 | 9.5 to 9.8 | 21.5 to 22.0 |
+| Set 3, Birmingham 1876 | 0.2 | 1.5 | 0.2 |
+| Set 3, Reading 1743 | 0.2 | 12.2 | 14.2 |
+
+(Kraken with PP-OCRv6 and Tesseract `eng` on the modern pages, Kraken with CATMuS-Print and Tesseract `enm` on the two old books.)
+
+- **Kraken is the second reading to use for old print.** With a Claude reading first it raises 0.2 to 2.8 flags a page on the two long-s books, where Tesseract raises 10 to 12 and Google Vision 14 to 22, nearly all of them their own misreadings of the long s.
+- **A second reading that makes the same mistake finds nothing.** Google Vision flags only 8 of Mistral's 32 errors on set 2 and 12 of 35 on the 1743 pages, because both read the long s as `f`. Tesseract missed `fo` for `ſo` for the same reason.
+- **Kraken has one blind spot of this kind too.** On the 1743 pages it read the italic `ahena` as `abena`, as five of the vision models did, so for them that error goes unflagged. With a Claude reading first the two differ there, and the settling step has to choose (see the next section).
+- The other errors Kraken left unflagged on set 2 are the Greek catchword and a word broken across the page end, not misread words of body text.
+- **Two vision models do not check each other.** LightOnOCR and PaddleOCR-VL agree on `imagine` for the misprint `imagiue`, and so do the two LightOnOCR models, so comparing them finds nothing there. Tesseract and Kraken both read the misprint as printed. This is one case on four pages, but it is the failure the method is built around.
+- On set 1 the only errors left unflagged are the signature mark `9`, which most readers also copied, and a footnote number `1` read as `I`.
+- For modern print Google Vision makes the fewest flags (2.8 a page on set 1 against 4.2). It costs about $1.50 for 1,000 pages and sends every page to a second company; Kraken is free and local.
+
+### The settling step: can a model choose between two readings?
+
+When the two readings differ, the plan cuts the printed line out of the page and asks a model which reading matches it: the first, the second, or neither. `settle.py` tests that step on the differences found above.
+
+**The cases.** Every place where one of the eight first readings differs from Kraken on the sixteen keyed pages, left out when the difference is only spacing, a hyphen, a footnote marker or the long s written as `s`, when it is longer than three words, or when it sits at the page edge. Mistral alone wrote `f` for a long s so often that only twenty of those cases were kept. That leaves 51 cases (`settle/cases.json`), each with a strip of one to three printed lines and the two readings with the disputed word in brackets. Which reading is called A is fixed by a hash, so position gives nothing away. The judges were told to go by the letter shapes, to keep misprints and old spellings, and that a long s is the letter `s`.
+
+| Kind of case | Cases | Claude Opus | Claude Sonnet | Claude Haiku | Gemini 3.5 Flash-Lite |
+|---|---|---|---|---|---|
+| The first reading wrote `f` for a long s (`cafe` for `caſe`) | 30 | 30 | 30 | 8 | 7 |
+| Another mistake by the first reading | 9 | 9 | 9 | 9 | 8 |
+| A mistake by the second reading | 11 | 11 | 11 | 9 | 5 |
+| Neither reading right | 1 | 1 | 1 | 0 | 0 |
+| **All** | **51** | **51** | **51** | **26** | **20** |
+
+- **Claude Sonnet and Claude Opus chose the printed text in all 51 cases.** That includes the two misprints (`imagiue` and `amouuts`, against a first reading that had corrected them), `ſtiled` against `styled`, `maiming` against `making`, the italic `ahena` against Kraken's `abena`, and the one case where neither reading was right, for which both gave the printed word.
+- **The two cheapest models cannot be the judge for a long-s book.** Shown `cafe` and `case` beside the printed `caſe`, Claude Haiku chose the `f` reading in 22 of 30 cases and Gemini Flash-Lite in 23, although the instructions say the long s is an `s`. Haiku had kept every long s when it transcribed these same pages, so this is a weakness in choosing between two given words, not in seeing.
+- **Both were good at everything else in the old books.** Haiku got all nine of the other first-reading mistakes right and Gemini eight: every judge kept both misprints and the old spelling.
+- **Small footnote type beat them too.** Both chose `I` for the footnote reference `1` and `II.` for `11.`, and Gemini also got a footnote number wrong and chose `TOW` for `NOW`, the opening word of a section.
+- **On `ahena`**, the word that split the readers, Opus, Sonnet and Haiku chose `ahena`. Gemini answered "neither" and then wrote `abena`.
+- **With a Claude reading first, there is little to settle.** Only 11 of the 51 cases arise from a Claude first reading, on sixteen pages, and in all of them Claude was right and Kraken wrong. Sonnet and Opus kept the Claude reading in all 11; Haiku gave up 2 and Gemini 6. The other 40 cases come from the other first readers, 28 of them from Mistral.
+- What this means for the plan: the settling step works, but only with a judge at the level of Claude Sonnet. Flags are few (0.2 to 4.2 a page with Kraken second), so the stronger judge costs little.
+
+Limits of this test: the cases are few and of few kinds, with thirty of the same kind from two books. The Claude answers came from one subagent per model, which was given the strips and nothing else, not from the paid API. The plan wants the judge to be a different model from the first reader, so that the two do not share a blind spot; the only judge from another maker that could be tried was the cheapest Gemini, and the larger one could not be reached. And this test cannot show a blind spot shared by reader and judge, because the Claude first readings made no error for the judge to catch.
 
 ## Caveats
 
-1. **Small.** Ten pages with a key or partial check, from three books. One clean 1920s book supplies most of the words.
-2. **The answer keys are mine.** For set 1 I aligned the readings, looked at the page image wherever any two disagreed, and wrote down what the page prints. For set 2 (h1 to h4) the key is the text all three Claude models agreed on, which I then read against the page images, with crops at full resolution wherever Tesseract or Kraken differed. So Opus's 0.0% on set 2 is partly true by construction. What is independent is that three models agreed on 702 words and that two classical engines confirm the same text.
+1. **Small.** Sixteen pages with a key and two with a partial check, from five books: about 3,900 words with a key. Two clean books, of 1924 and 1876, supply two thirds of them.
+2. **The answer keys are mine.** For set 1 I aligned the readings, looked at the page image wherever any two disagreed, and wrote down what the page prints. For set 2 (h1 to h4) the key is the text all three Claude models agreed on, which I then read against the page images, with crops at full resolution wherever Tesseract or Kraken differed. So Opus's 0.0% on set 2 is partly true by construction. What is independent is that three models agreed on 702 words and that two classical engines confirm the same text. For set 3 I aligned thirteen readings of each page and looked at the page image wherever any one of them differed from the rest. Each time the image agreed with the Claude Opus reading, so the key files are that reading, and the Claude scores of 0.00% on set 3 are again partly true by construction. What is independent there: Sonnet and Haiku, reading separately, matched it word for word, and Kraken matched it in all but one word of the 1743 pages. The one doing the checking was also a Claude model, so a blind spot shared by Claude models would not show. A person should spot-check the keys before much is built on them.
 3. **Agreed text is not proven text.** Where every reading agrees and is wrong, this method cannot see it.
 4. **The Claude readings did not go through the API.** They were made by subagents of the session that wrote this, one per model, each allowed only to open the images and write its own files. The session log records the model that answered (`claude-opus-5-6`, `claude-sonnet-5-6`, `claude-haiku-5-5`) and shows no other file was opened. The harness showed each image scaled to at most 1,568 pixels on its longer side (2,576 for the 1757 pages). An API run could send larger images and must be costed separately.
-5. **Famous texts.** Aquinas and Burke are in every training set. A model could in principle recall the words. Against that: the models reproduced the printed line breaks, kept two misprints, and agreed on a page of Cajetan's commentary that is not a commonly reproduced text. It still needs testing on obscure books.
+5. **Famous texts.** Aquinas and Burke are in every training set, and a model could in principle recall the words. Set 3 was added to test that, and the Claude models read it as well as the famous texts. Its limits: both books are cleanly printed, eight pages is few, and the works may exist in other copies that a model has seen, even though these scans are new.
 6. **Speed** is wall time on a laptop CPU, including model loading where the tool reloads per page (Kraken, Marker). It ranks the engines; it is not a tuned figure.
-7. **The local vision models were run on whole pages.** That is how LightOnOCR is meant to be used. PaddleOCR-VL is meant to be given regions cut out by its own layout model, which was not installed, so its footnote order and its failure on the dense Latin page may not happen in its full pipeline. Not tested: Granite Docling v2 (its llama.cpp support is still an open pull request, so the stock server does not load it), the larger LightOnOCR-3-4B, and any quantisation other than the two above.
-8. **`score_vlm.py` is a little kinder than the other scorers.** It rejoins a word the model left split as `impos- sible`, and on set 2 it does not ask for the running head, catchword or signature mark.
+7. **The local vision models were run on whole pages.** That is how LightOnOCR is meant to be used. PaddleOCR-VL is meant to be given regions cut out by its own layout model, which was not installed, so its footnote order and its failure on the dense Latin page may not happen in its full pipeline. LightOnOCR-3-4B was run with fewer image tokens than the 0.8B model (1,280 against 2,116), because the default was too slow on this machine, so the two are not compared like for like on the dense Latin pages. Not tested: Granite Docling v2 (its llama.cpp support is still an open pull request, so the stock server does not load it), and any quantisation other than those named.
+8. **`score_vlm.py` is a little kinder than the other scorers.** It rejoins a word the model left split as `impos- sible`, and on set 2 it does not ask for the running head, catchword or signature mark. `unseen/score_unseen.py` follows the same rules, and does not count a dash read as a hyphen.
+9. **The hosted services were tried once each, at default settings.** Mistral read 22 pages, Gemini answered about 90 requests and Cloud Vision 33, all on 31 December 2026. These services change without notice, and Gemini 3.8 Flash could not be reached at all that day.
 
 ## Reproducing
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install pillow rapidfuzz tesserocr kraken   # about 1 GB with PyTorch
+python3 -m venv .venv && .venv/bin/pip install pillow rapidfuzz tesserocr kraken cryptography   # about 1 GB with PyTorch
 cd experiments/pilot
 sh fetch.sh                       # 31 pages and OCR files, about 50 MB
 sh run_engines.sh                 # hOCR parse, Apple Vision, Marker (Marker downloads model weights; see below)
 python tesseract_ocr.py <tessdata dir> eng script/Latin eng+lat
 python kraken_ocr.py catmus <catmus-print-fondue-large.mlmodel>
+python kraken_ocr.py ppocr <ppocrv6-medium.safetensors>
 python score.py                   # add any argument to list every error
 python score_probe.py
 python vote4.py
@@ -237,11 +393,28 @@ python local_vlm.py paddle18_page --prompt "OCR:" --max-tokens 4096
 MISTRAL_API_KEY=... python mistral_ocr.py mistral          # paid: about half a cent a page
 MISTRAL_API_KEY=... python mistral_ocr.py mistral_headers --headers --only leaf0141 leaf0144 burke0060 burke0150
 python mistral_conf.py
+llama-server -m LightOnOCR-3-4B.Q4_K_M.gguf --mmproj LightOnOCR-3-4B.mmproj-f16.gguf --port 8118 -c 16384 -np 1 -ngl 99 \
+    --image-max-tokens 1280 --chat-template-kwargs '{"enable_thinking": false}'
+python local_vlm.py lighton4b --max-edge 2048 --temp 0.2 --top-p 0.9
+GEMINI_API_KEY=... python gemini_ocr.py gemini35lite --model gemini-3.5-flash-lite      # paid: about 0.2 cents a page
+GEMINI_API_KEY=... python gemini_ocr.py gemini35lite_modern --model gemini-3.5-flash-lite --modern --only leaf0060 leaf0100 leaf0141 leaf0144
+GOOGLE_CREDENTIALS_JSON="$(cat service-account.json)" python google_vision_ocr.py      # paid after 1,000 pages a month
 python score_vlm.py               # add  -v  to list every error
+
+# set 3: fetch it before the readers above, so that they read its pages too
+sh unseen/fetch_unseen.sh         # eight pages, about 6 MB
+PILOT_DATA=$PWD/data/unseen python tesseract_ocr.py <tessdata dir> eng enm
+PILOT_DATA=$PWD/data/unseen python kraken_ocr.py catmus <catmus-print-fondue-large.mlmodel>
+PILOT_DATA=$PWD/data/unseen python kraken_ocr.py ppocr <ppocrv6-medium.safetensors>
+python unseen/score_unseen.py     # add  -v  to list every error
 python tworeads.py                # add  -v  to list the errors no second reading flagged
+
+python settle.py cases            # the settling test: writes settle/cases.json and the line strips under data/settle/
+GEMINI_API_KEY=... python settle.py ask gemini-3.5-flash-lite      # paid: one small request a case
+python settle.py score            # add  -v  to list each judge's wrong choices,  --first claude  for the cases a Claude reading gives rise to
 ```
 
-Model files: Tesseract language data from <https://github.com/tesseract-ocr/tessdata_best>; CATMuS-Print from <https://zenodo.org/records/10592716> (CC BY 4.0); PP-OCRv6 for Kraken from <https://zenodo.org/records/21788410> (Apache-2.0).
+Model files: LightOnOCR-3-4B from <https://huggingface.co/mradermacher/LightOnOCR-3-4B-GGUF> (Apache-2.0); Tesseract language data from <https://github.com/tesseract-ocr/tessdata_best>; CATMuS-Print from <https://zenodo.org/records/10592716> (CC BY 4.0); PP-OCRv6 for Kraken from <https://zenodo.org/records/21788410> (Apache-2.0).
 
 The fetch scripts send a plain tool name as User-Agent and wait a second between requests, as the Archive asks of automated clients: <https://archive.org/developers/bots.html>. Set `USER_AGENT` to change it.
 
@@ -249,10 +422,10 @@ The fetch scripts send a plain tool name as User-Agent and wait a second between
 
 `data/` is ignored by git, for two reasons. The page images belong on the Archive, not in this repo. And the Marker outputs were made with Datalab's Surya weights, whose licence asks that the licence be applied to the model's output as well as the model (clause 8 of <https://raw.githubusercontent.com/datalab-to/marker/master/MODEL_LICENSE>). Until that is settled the outputs stay local and only the scores derived from them are reported.
 
-The answer keys and the Claude transcriptions are committed. They are transcriptions of public-domain pages.
+The answer keys and the Claude transcriptions are committed. They are transcriptions of public-domain pages. So are the settling test's cases and the judges' answers (`settle/`), which hold a few words each; the line strips they refer to are cut again by `settle.py cases`.
 
 ## The prompt used for the Claude readings
 
-Set 1 and set 2 used the same instructions, with set 2 adding the lines about old letterforms, columns and margins:
+Set 1 and set 2 used the same instructions, with set 2 adding the lines about old letterforms, columns and margins. Set 3 used them too, with the sentence about the long s given for the 1743 pages only. `gemini_ocr.py` sends the same text for one page, and the judges of the settling test were given the instructions in `settle.py`.
 
 > This is a transcription accuracy test. Transcribe the scanned book pages exactly as printed, using only your own reading of the images. Transcribe every printed character on the page from top to bottom. Keep the printed line breaks: one printed line per output line. Keep end-of-line hyphens as printed. Do not rejoin words. Do not correct, modernise or complete anything. Spell every word, numeral and abbreviation exactly as printed, even if it looks odd or old-fashioned. If a character is unreadable, write [?]. Do not guess from memory of any text you may recognise: write only what is on the page. Where the page prints a long s, write ſ, not s and not f. Write superscript footnote numbers as a caret and the number. A page printed in two columns: transcribe the whole left column first, then the right. Notes printed in the outer margins go last, under a line reading [margin]. Ignore handwriting, stains, show-through and library stamps.

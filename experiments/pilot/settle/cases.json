@@ -1,0 +1,1152 @@
+[
+ {
+  "id": "8a47038fb0",
+  "set": "set 1",
+  "page": "leaf0060",
+  "kind": "second right",
+  "truth": [
+   "these"
+  ],
+  "first": [
+   "theſ"
+  ],
+  "second": [
+   "these"
+  ],
+  "first_readings": [
+   "gemini flash-lite"
+  ],
+  "A": "of reaſoning. One of [[theſ]] iſ that it might",
+  "B": "of reasoning. One of [[these]] is that it might",
+  "A_is": "first"
+ },
+ {
+  "id": "49509e1457",
+  "set": "set 1",
+  "page": "leaf0100",
+  "kind": "first right",
+  "truth": [
+   "6"
+  ],
+  "first": [
+   "6"
+  ],
+  "second": [
+   "5"
+  ],
+  "first_readings": [
+   "claude haiku",
+   "claude sonnet",
+   "claude opus",
+   "gemini flash-lite",
+   "lightonocr-3 4b",
+   "lightonocr-3 0.8b",
+   "paddleocr-vl 1.8"
+  ],
+  "A": "xxxviii. 5 Ch. xxxvii. [[5]] Ibid. 7 Ch. xxviii.",
+  "B": "xxxviii. 5 Ch. xxxvii. [[6]] Ibid. 7 Ch. xxviii.",
+  "A_is": "second"
+ },
+ {
+  "id": "9a38606552",
+  "set": "set 1",
+  "page": "leaf0100",
+  "kind": "first right",
+  "truth": [
+   "1"
+  ],
+  "first": [
+   "1"
+  ],
+  "second": [
+   "I"
+  ],
+  "first_readings": [
+   "claude haiku",
+   "claude sonnet",
+   "claude opus",
+   "gemini flash-lite",
+   "mistral ocr 4.1"
+  ],
+  "A": "9 Ch. xvi. 10 [[1]] Ethic. i.",
+  "B": "9 Ch. xvi. 10 [[I]] Ethic. i.",
+  "A_is": "first"
+ },
+ {
+  "id": "959c45741e",
+  "set": "set 1",
+  "page": "leaf0141",
+  "kind": "first right",
+  "truth": [
+   "11."
+  ],
+  "first": [
+   "11."
+  ],
+  "second": [
+   "II."
+  ],
+  "first_readings": [
+   "claude haiku",
+   "claude sonnet",
+   "claude opus",
+   "lightonocr-3 4b",
+   "lightonocr-3 0.8b"
+  ],
+  "A": "xlv. 2 Ps. xciii. [[11.]] 3 5 Metaph. iv.;",
+  "B": "xlv. 2 Ps. xciii. [[II.]] 3 5 Metaph. iv.;",
+  "A_is": "first"
+ },
+ {
+  "id": "e597df0cca",
+  "set": "set 1",
+  "page": "leaf0141",
+  "kind": "first right",
+  "truth": [
+   "lv."
+  ],
+  "first": [
+   "lv."
+  ],
+  "second": [
+   "Iv."
+  ],
+  "first_readings": [
+   "claude haiku",
+   "claude sonnet",
+   "claude opus",
+   "gemini flash-lite",
+   "mistral ocr 4.1",
+   "lightonocr-3 4b",
+   "lightonocr-3 0.8b",
+   "paddleocr-vl 1.8"
+  ],
+  "A": "it is said (Isa. [[lv.]] 8) For My thoughts",
+  "B": "it is said (Isa. [[Iv.]] 8): For My thoughts",
+  "A_is": "first"
+ },
+ {
+  "id": "155d994ddd",
+  "set": "set 1",
+  "page": "leaf0144",
+  "kind": "first right",
+  "truth": [
+   "iv.",
+   "1."
+  ],
+  "first": [
+   "iv.",
+   "1."
+  ],
+  "second": [
+   "iv.I."
+  ],
+  "first_readings": [
+   "claude haiku",
+   "claude sonnet",
+   "claude opus",
+   "gemini flash-lite",
+   "lightonocr-3 4b",
+   "lightonocr-3 0.8b"
+  ],
+  "A": "7Ch. lix. 5 Metaph. [[iv.I.]] 9 Tract. viii.6. 9",
+  "B": "lix. 8 5 Metaph. [[iv. 1.]] 9 Tract. viii. 6.",
+  "A_is": "second"
+ },
+ {
+  "id": "2ff4a2b111",
+  "set": "set 2",
+  "page": "burke0030",
+  "kind": "second right",
+  "truth": [
+   "caſe"
+  ],
+  "first": [
+   "cafe"
+  ],
+  "second": [
+   "case"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "never happens in the [[case]] of actual pain, which",
+  "B": "never happens in the [[cafe]] of actual pain, which",
+  "A_is": "second"
+ },
+ {
+  "id": "4575e3e767",
+  "set": "set 2",
+  "page": "burke0030",
+  "kind": "second right",
+  "truth": [
+   "minuteneſs,"
+  ],
+  "first": [
+   "minutenefs,"
+  ],
+  "second": [
+   "minuteness,"
+  ],
+  "first_readings": [
+   "lightonocr-3 0.8b"
+  ],
+  "A": "even to the least [[minuteness,]] to go back to",
+  "B": "even to the least [[minutenefs,]] to go back to",
+  "A_is": "second"
+ },
+ {
+  "id": "50d10262e1",
+  "set": "set 2",
+  "page": "burke0030",
+  "kind": "first right",
+  "truth": [
+   "ſufficiently"
+  ],
+  "first": [
+   "ſufficiently"
+  ],
+  "second": [
+   "susficiently"
+  ],
+  "first_readings": [
+   "claude haiku",
+   "claude sonnet",
+   "claude opus",
+   "mistral ocr 4.1",
+   "lightonocr-3 4b",
+   "lightonocr-3 0.8b",
+   "paddleocr-vl 1.8"
+  ],
+  "A": "all, that were not [[susficiently]] understood before; in grief,",
+  "B": "all, that were not [[ſufficiently]] underſtood before; in grief,",
+  "A_is": "second"
+ },
+ {
+  "id": "5af272f61a",
+  "set": "set 2",
+  "page": "burke0030",
+  "kind": "second right",
+  "truth": [
+   "perfections"
+  ],
+  "first": [
+   "perſections"
+  ],
+  "second": [
+   "perfections"
+  ],
+  "first_readings": [
+   "paddleocr-vl 1.8"
+  ],
+  "A": "find a thouſand new [[perſections]] in all, that were",
+  "B": "find a thousand new [[perfections]] in all, that were",
+  "A_is": "first"
+ },
+ {
+  "id": "1d7d29d94d",
+  "set": "set 2",
+  "page": "burke0060",
+  "kind": "second right",
+  "truth": [
+   "conſequence",
+   "reaſon"
+  ],
+  "first": [
+   "confequence",
+   "reafon"
+  ],
+  "second": [
+   "consequence",
+   "reason"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "any other, nor by [[consequence reason]] on that object which",
+  "B": "any other, nor by [[confequence reafon]] on that object which",
+  "A_is": "second"
+ },
+ {
+  "id": "3bd02c6a87",
+  "set": "set 2",
+  "page": "burke0060",
+  "kind": "second right",
+  "truth": [
+   "THE"
+  ],
+  "first": [
+   "HE"
+  ],
+  "second": [
+   "THE"
+  ],
+  "first_readings": [
+   "gemini flash-lite"
+  ],
+  "A": "caused by the SUBLIME. [[THE]] passion caused by the",
+  "B": "cauſed by the SUBLIME. [[HE]] paſſion cauſed by the",
+  "A_is": "second"
+ },
+ {
+  "id": "3bf848ae8b",
+  "set": "set 2",
+  "page": "burke0060",
+  "kind": "second right",
+  "truth": [
+   "ſo"
+  ],
+  "first": [
+   "fo"
+  ],
+  "second": [
+   "so"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "case the mind is [[so]] entirely filled with its",
+  "B": "cafe the mind is [[fo]] entirely filled with its",
+  "A_is": "second"
+ },
+ {
+  "id": "43413cd295",
+  "set": "set 2",
+  "page": "burke0060",
+  "kind": "second right",
+  "truth": [
+   "paſſion"
+  ],
+  "first": [
+   "paffion"
+  ],
+  "second": [
+   "passion"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1",
+   "mistral ocr 4.1",
+   "paddleocr-vl 1.8",
+   "paddleocr-vl 1.8"
+  ],
+  "A": "SECT. I. Of the [[passion]] caused by the SUBLIME.",
+  "B": "SECT. I. Of the [[paffion]] caused by the SUBLIME.",
+  "A_is": "second"
+ },
+ {
+  "id": "5873620c18",
+  "set": "set 2",
+  "page": "burke0060",
+  "kind": "second right",
+  "truth": [
+   "ſoul,"
+  ],
+  "first": [
+   "foul,"
+  ],
+  "second": [
+   "soul,"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "that state of the [[foul,]] in which all its",
+  "B": "that state of the [[soul,]] in which all its",
+  "A_is": "first"
+ },
+ {
+  "id": "5f220cc282",
+  "set": "set 2",
+  "page": "burke0060",
+  "kind": "second right",
+  "truth": [
+   "Aſtoniſhment;"
+  ],
+  "first": [
+   "Aftonifhment;"
+  ],
+  "second": [
+   "Astonishment;"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1",
+   "mistral ocr 4.1"
+  ],
+  "A": "operate most powerfully, is [[Aftonifhment;]] and aftonifhment is that",
+  "B": "operate most powerfully, is [[Astonishment;]] and astonishment is that",
+  "A_is": "first"
+ },
+ {
+  "id": "6ffc4633b1",
+  "set": "set 2",
+  "page": "burke0060",
+  "kind": "second right",
+  "truth": [
+   "ſuſpended,"
+  ],
+  "first": [
+   "fufpended,"
+  ],
+  "second": [
+   "suspended,"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "all its motions are [[suspended,]] with some degree of",
+  "B": "all its motions are [[fufpended,]] with fome degree of",
+  "A_is": "second"
+ },
+ {
+  "id": "7809128ab9",
+  "set": "set 2",
+  "page": "burke0060",
+  "kind": "second right",
+  "truth": [
+   "ſome"
+  ],
+  "first": [
+   "fome"
+  ],
+  "second": [
+   "some"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "motions are suspended, with [[some]] degree of horror. In",
+  "B": "motions are fufpended, with [[fome]] degree of horror. In",
+  "A_is": "second"
+ },
+ {
+  "id": "01efed59d4",
+  "set": "set 2",
+  "page": "burke0100",
+  "kind": "second right",
+  "truth": [
+   "burthenſome"
+  ],
+  "first": [
+   "burthenfome"
+  ],
+  "second": [
+   "burthensome"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "otherwise, that is, not [[burthenfome]] to one another, does",
+  "B": "otherwise, that is, not [[burthensome]] to one another, does",
+  "A_is": "first"
+ },
+ {
+  "id": "02814d32ae",
+  "set": "set 2",
+  "page": "burke0100",
+  "kind": "second right",
+  "truth": [
+   "neceſſary"
+  ],
+  "first": [
+   "neceffary"
+  ],
+  "second": [
+   "necessary"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "no particular proportions are [[neceffary]] to it. But if",
+  "B": "no particular proportions are [[necessary]] to it. But if",
+  "A_is": "first"
+ },
+ {
+  "id": "071c6908f3",
+  "set": "set 2",
+  "page": "burke0100",
+  "kind": "neither right",
+  "truth": [
+   "ſort"
+  ],
+  "first": [
+   "fort"
+  ],
+  "second": [
+   "R",
+   "EY",
+   "sort"
+  ],
+  "first_readings": [
+   "gemini flash-lite",
+   "mistral ocr 4.1"
+  ],
+  "A": "allowed, that almost every [[R EY sort]] of form, and every",
+  "B": "allowed, that almoſt every [[fort]] of form, and every",
+  "A_is": "second"
+ },
+ {
+  "id": "3398ae0b53",
+  "set": "set 2",
+  "page": "burke0100",
+  "kind": "second right",
+  "truth": [
+   "ſomething"
+  ],
+  "first": [
+   "fomething"
+  ],
+  "second": [
+   "something"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "deformed; because there is [[something]] wanting to compleat the",
+  "B": "deformed; because there is [[fomething]] wanting to compleat the",
+  "A_is": "second"
+ },
+ {
+  "id": "6028476a56",
+  "set": "set 2",
+  "page": "burke0100",
+  "kind": "first right",
+  "truth": [
+   "NOW"
+  ],
+  "first": [
+   "NOW"
+  ],
+  "second": [
+   "TOW"
+  ],
+  "first_readings": [
+   "claude haiku",
+   "claude sonnet",
+   "claude opus",
+   "gemini flash-lite",
+   "mistral ocr 4.1",
+   "lightonocr-3 4b",
+   "lightonocr-3 0.8b",
+   "paddleocr-vl 1.8"
+  ],
+  "A": "V. Proportion further conſidered. [[NOW]] if it be allowed,",
+  "B": "V. Proportion further considered. [[TOW]] if it be allowed,",
+  "A_is": "first"
+ },
+ {
+  "id": "723c930f4e",
+  "set": "set 2",
+  "page": "burke0100",
+  "kind": "second right",
+  "truth": [
+   "maiming"
+  ],
+  "first": [
+   "making"
+  ],
+  "second": [
+   "maiming"
+  ],
+  "first_readings": [
+   "paddleocr-vl 1.8"
+  ],
+  "A": "in natural faults, as [[making]] and mutilation produce from",
+  "B": "in natural faults, as [[maiming]] and mutilation produce from",
+  "A_is": "first"
+ },
+ {
+  "id": "73bf888119",
+  "set": "set 2",
+  "page": "burke0100",
+  "kind": "second right",
+  "truth": [
+   "ſame"
+  ],
+  "first": [
+   "fame"
+  ],
+  "second": [
+   "same"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "and this has the [[same]] effect in natural faults,",
+  "B": "and this has the [[fame]] effect in natural faults,",
+  "A_is": "second"
+ },
+ {
+  "id": "e0b11687f1",
+  "set": "set 2",
+  "page": "burke0100",
+  "kind": "second right",
+  "truth": [
+   "amouuts"
+  ],
+  "first": [
+   "amounts"
+  ],
+  "second": [
+   "amouuts"
+  ],
+  "first_readings": [
+   "lightonocr-3 4b",
+   "lightonocr-3 0.8b"
+  ],
+  "A": "beauty, I imagiue it [[amouuts]] to a concession that",
+  "B": "beauty, I imagine it [[amounts]] to a concession that",
+  "A_is": "second"
+ },
+ {
+  "id": "e0e952310a",
+  "set": "set 2",
+  "page": "burke0100",
+  "kind": "second right",
+  "truth": [
+   "imagiue"
+  ],
+  "first": [
+   "imagine"
+  ],
+  "second": [
+   "imagiue"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1",
+   "lightonocr-3 4b",
+   "lightonocr-3 0.8b",
+   "paddleocr-vl 1.8"
+  ],
+  "A": "confiftent with beauty, I [[imagine]] it amouuts to a",
+  "B": "consistent with beauty, I [[imagiue]] it amouuts to a",
+  "A_is": "first"
+ },
+ {
+  "id": "eed92e2ff8",
+  "set": "set 2",
+  "page": "burke0100",
+  "kind": "first right",
+  "truth": [],
+  "first": [],
+  "second": [
+   "R",
+   "EY"
+  ],
+  "first_readings": [
+   "claude haiku",
+   "claude sonnet",
+   "claude opus",
+   "lightonocr-3 4b",
+   "lightonocr-3 0.8b",
+   "paddleocr-vl 1.8"
+  ],
+  "A": "allowed, that almoſt every [[(nothing)]] ſort of form, and",
+  "B": "allowed, that almost every [[R EY]] sort of form, and",
+  "A_is": "first"
+ },
+ {
+  "id": "08995ea989",
+  "set": "set 2",
+  "page": "burke0150",
+  "kind": "second right",
+  "truth": [
+   "dimenſions"
+  ],
+  "first": [
+   "dimenfions"
+  ],
+  "second": [
+   "dimensions"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "visual objects of great [[dimensions]] are Sublime. FTISION is",
+  "B": "vifual objects of great [[dimenfions]] are Sublime. VISION is",
+  "A_is": "second"
+ },
+ {
+  "id": "5a2ceed333",
+  "set": "set 2",
+  "page": "burke0150",
+  "kind": "second right",
+  "truth": [
+   "ſect."
+  ],
+  "first": [
+   "fect."
+  ],
+  "second": [
+   "sect."
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "stroke, must Part 2. [[sect.]] 7. K2",
+  "B": "stroke, must Part 2. [[fect.]] 7:",
+  "A_is": "second"
+ },
+ {
+  "id": "80e222c338",
+  "set": "set 2",
+  "page": "burke0150",
+  "kind": "first right",
+  "truth": [
+   "VISION"
+  ],
+  "first": [
+   "VISION"
+  ],
+  "second": [
+   "FTISION"
+  ],
+  "first_readings": [
+   "claude haiku",
+   "claude sonnet",
+   "claude opus",
+   "gemini flash-lite",
+   "mistral ocr 4.1",
+   "lightonocr-3 4b",
+   "lightonocr-3 0.8b",
+   "paddleocr-vl 1.8"
+  ],
+  "A": "great dimenſions are Sublime. [[VISION]] is performed by having",
+  "B": "great dimensions are Sublime. [[FTISION]] is performed by having",
+  "A_is": "first"
+ },
+ {
+  "id": "8f8e29b1fd",
+  "set": "set 2",
+  "page": "burke0150",
+  "kind": "first right",
+  "truth": [],
+  "first": [],
+  "second": [
+   "V"
+  ],
+  "first_readings": [
+   "claude haiku",
+   "claude sonnet",
+   "claude opus",
+   "gemini flash-lite",
+   "mistral ocr 4.1",
+   "lightonocr-3 4b",
+   "lightonocr-3 0.8b",
+   "paddleocr-vl 1.8"
+  ],
+  "A": "performed by having a [[V]] picture formed by the",
+  "B": "performed by having a [[(nothing)]] picture formed by the",
+  "A_is": "second"
+ },
+ {
+  "id": "2d9475658a",
+  "set": "set 3",
+  "page": "ingram0020",
+  "kind": "second right",
+  "truth": [
+   "Caſes,"
+  ],
+  "first": [
+   "Cafes,"
+  ],
+  "second": [
+   "Cases,"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1",
+   "mistral ocr 4.1"
+  ],
+  "A": "to transcribe these two [[Cafes,]] with an Intent to",
+  "B": "to transcribe these two [[Cases,]] with an Intent to",
+  "A_is": "first"
+ },
+ {
+  "id": "5c5ae4df2e",
+  "set": "set 3",
+  "page": "ingram0020",
+  "kind": "second right",
+  "truth": [
+   "ſhew,"
+  ],
+  "first": [
+   "fhew,"
+  ],
+  "second": [
+   "shew,"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "with an Intent to [[fhew,]] that even in Mr.",
+  "B": "with an Intent to [[shew,]] that even in Mr.",
+  "A_is": "first"
+ },
+ {
+  "id": "75760f250c",
+  "set": "set 3",
+  "page": "ingram0020",
+  "kind": "second right",
+  "truth": [
+   "ſcirrhous,"
+  ],
+  "first": [
+   "fcrirrhous,"
+  ],
+  "second": [
+   "scirrhous,"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "should judge them rather [[fcrirrhous,]] if not cancerous Tumours.",
+  "B": "should judge them rather [[scirrhous,]] if not cancerous Tumours.",
+  "A_is": "first"
+ },
+ {
+  "id": "d9cebc417d",
+  "set": "set 3",
+  "page": "ingram0020",
+  "kind": "second right",
+  "truth": [
+   "ſcirrhous,"
+  ],
+  "first": [
+   "scirrhou,"
+  ],
+  "second": [
+   "scirrhous,"
+  ],
+  "first_readings": [
+   "lightonocr-3 4b"
+  ],
+  "A": "should judge them rather [[scirrhous,]] if not cancerous Tumours.",
+  "B": "should judge them rather [[scirrhou,]] if not cancerous Tumours.",
+  "A_is": "second"
+ },
+ {
+  "id": "defd503da6",
+  "set": "set 3",
+  "page": "ingram0020",
+  "kind": "second right",
+  "truth": [
+   "ſtiled"
+  ],
+  "first": [
+   "styled"
+  ],
+  "second": [
+   "stiled"
+  ],
+  "first_readings": [
+   "lightonocr-3 0.8b"
+  ],
+  "A": "Symptoms, can it be [[styled]] gouty. THIS Author, following",
+  "B": "Symptoms, can it be [[stiled]] gouty. THIS Author, following",
+  "A_is": "first"
+ },
+ {
+  "id": "2cb4170012",
+  "set": "set 3",
+  "page": "ingram0040",
+  "kind": "second right",
+  "truth": [
+   "Veſſels"
+  ],
+  "first": [
+   "Veffels"
+  ],
+  "second": [
+   "Vessels"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "the Number of small [[Veffels]] which are contain'd in",
+  "B": "the Number of small [[Vessels]] which are contain’d in",
+  "A_is": "first"
+ },
+ {
+  "id": "3bed841e68",
+  "set": "set 3",
+  "page": "ingram0040",
+  "kind": "second right",
+  "truth": [
+   "ſome"
+  ],
+  "first": [
+   "fome"
+  ],
+  "second": [
+   "some"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "that the Blood undergoes [[fome]] Alteration in the Spleen,",
+  "B": "that the Blood undergoes [[some]] Alteration in the Spleen,",
+  "A_is": "first"
+ },
+ {
+  "id": "7263ccdc8f",
+  "set": "set 3",
+  "page": "ingram0040",
+  "kind": "second right",
+  "truth": [
+   "Uſes"
+  ],
+  "first": [
+   "Ufes"
+  ],
+  "second": [
+   "Uses"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1",
+   "paddleocr-vl 1.8"
+  ],
+  "A": "and Substance: Nay their [[Uses]] entirely agree, since the",
+  "B": "and Substance: Nay their [[Ufes]] entirely agree, since the",
+  "A_is": "second"
+ },
+ {
+  "id": "7a7c7664b0",
+  "set": "set 3",
+  "page": "ingram0040",
+  "kind": "second right",
+  "truth": [
+   "adipoſa,"
+  ],
+  "first": [
+   "adipofa,"
+  ],
+  "second": [
+   "adiposa,"
+  ],
+  "first_readings": [
+   "gemini flash-lite",
+   "mistral ocr 4.1"
+  ],
+  "A": "it and the Membrana [[adipofa,]] excepting their different Situation,",
+  "B": "it and the Membrana [[adiposa,]] excepting their different Situation,",
+  "A_is": "first"
+ },
+ {
+  "id": "d9925584f1",
+  "set": "set 3",
+  "page": "ingram0040",
+  "kind": "second right",
+  "truth": [
+   "Uſe"
+  ],
+  "first": [
+   "Ufe"
+  ],
+  "second": [
+   "Use"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1",
+   "paddleocr-vl 1.8"
+  ],
+  "A": "given us of the [[Use]] of the Spleen; for",
+  "B": "given us of the [[Ufe]] of the Spleen; for",
+  "A_is": "second"
+ },
+ {
+  "id": "076d8a95f0",
+  "set": "set 3",
+  "page": "ingram0060",
+  "kind": "second right",
+  "truth": [
+   "moſt"
+  ],
+  "first": [
+   "moft"
+  ],
+  "second": [
+   "most"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "Wines are for the [[moft]] part afflicted with this",
+  "B": "Wines are for the [[most]] part afflicted with this",
+  "A_is": "first"
+ },
+ {
+  "id": "27fd917b1a",
+  "set": "set 3",
+  "page": "ingram0060",
+  "kind": "second right",
+  "truth": [
+   "inſenſible",
+   "Tranſpiration,"
+  ],
+  "first": [
+   "infensible",
+   "Tranfpiration,"
+  ],
+  "second": [
+   "insensible",
+   "Transpiration,"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "should pafs off by [[infensible Tranfpiration,]] as it does in",
+  "B": "should pass off by [[insensible Transpiration,]] as it does in",
+  "A_is": "first"
+ },
+ {
+  "id": "7415bcc604",
+  "set": "set 3",
+  "page": "ingram0060",
+  "kind": "second right",
+  "truth": [
+   "uſe",
+   "themſelves"
+  ],
+  "first": [
+   "ufe",
+   "themfelves"
+  ],
+  "second": [
+   "use",
+   "themselves"
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "arifes that thofe who [[ufe themfelves]] to drink large Quantities",
+  "B": "arises that those who [[use themselves]] to drink large Quantities",
+  "A_is": "first"
+ },
+ {
+  "id": "747fa793c6",
+  "set": "set 3",
+  "page": "ingram0060",
+  "kind": "second right",
+  "truth": [
+   "Diſtemper."
+  ],
+  "first": [
+   "Diftemper."
+  ],
+  "second": [
+   "Distemper."
+  ],
+  "first_readings": [
+   "mistral ocr 4.1"
+  ],
+  "A": "afflicted with this grievous [[Diftemper.]] THERE is an eafy",
+  "B": "afflicted with this grievous [[Distemper.]] THERE is an easy",
+  "A_is": "first"
+ },
+ {
+  "id": "1c653762a0",
+  "set": "set 3",
+  "page": "ingram0080",
+  "kind": "second right",
+  "truth": [
+   "Vaſaria"
+  ],
+  "first": [
+   "Vafaria"
+  ],
+  "second": [
+   "Vasaria"
+  ],
+  "first_readings": [
+   "lightonocr-3 0.8b"
+  ],
+  "A": "in which were tria [[Vafaria]] abena, call'd Caldarium, Tepidarium,",
+  "B": "in which were tria [[Vasaria]] abena, call’d Caldarium, Tepidarium,",
+  "A_is": "first"
+ },
+ {
+  "id": "45b2f1a444",
+  "set": "set 3",
+  "page": "ingram0080",
+  "kind": "first right",
+  "truth": [
+   "ahena,"
+  ],
+  "first": [
+   "ahena,"
+  ],
+  "second": [
+   "abena,"
+  ],
+  "first_readings": [
+   "claude haiku",
+   "claude sonnet",
+   "claude opus"
+  ],
+  "A": "which were tria Vaſaria [[ahena,]] call’d Caldarium, Tepidarium, and",
+  "B": "which were tria Vasaria [[abena,]] call’d Caldarium, Tepidarium, and",
+  "A_is": "first"
+ },
+ {
+  "id": "8c8c27d93d",
+  "set": "set 3",
+  "page": "ingram0080",
+  "kind": "second right",
+  "truth": [
+   "ſame"
+  ],
+  "first": [
+   "fame"
+  ],
+  "second": [
+   "same"
+  ],
+  "first_readings": [
+   "lightonocr-3 0.8b"
+  ],
+  "A": "Kiln, which is the [[same]] the Finlanders, Russians, and",
+  "B": "Kiln, which is the [[fame]] the Finlanders, Russians, and",
+  "A_is": "second"
+ },
+ {
+  "id": "38a126a7f4",
+  "set": "set 3",
+  "page": "parker0070",
+  "kind": "second right",
+  "truth": [
+   "place.*"
+  ],
+  "first": [
+   "place.^3"
+  ],
+  "second": [
+   "place.*"
+  ],
+  "first_readings": [
+   "gemini flash-lite"
+  ],
+  "A": "did it actually take [[place.^3]] The most distressing dreams",
+  "B": "did it actually take [[place.*]] The most distressing dreams",
+  "A_is": "first"
+ },
+ {
+  "id": "441e635230",
+  "set": "set 3",
+  "page": "parker0070",
+  "kind": "second right",
+  "truth": [
+   "seas,"
+  ],
+  "first": [
+   "feas,"
+  ],
+  "second": [
+   "seas,"
+  ],
+  "first_readings": [
+   "gemini flash-lite"
+  ],
+  "A": "The Hydropic dreams of [[feas,]] lakes, and rivers -—his",
+  "B": "The Hydropic dreams of [[seas,]] lakes, and rivers—his Imagination",
+  "A_is": "first"
+ }
+]

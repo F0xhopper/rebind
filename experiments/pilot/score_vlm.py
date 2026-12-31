@@ -71,16 +71,19 @@ def secs(name, pages):
     log = json.load(open(p)); s = [log[x]['seconds'] for x in pages if x in log and 'seconds' in log[x]]
     return f'{sum(s) / len(s):5.1f} s/page' if s else ''
 
+def missing(c): return f"   ({c['missing']} of 4 pages missing)" if c['missing'] else ''
+
 def set1(name, verbose):
     c = collections.Counter(); errs_all = []
     for n in TRUTH_LEAVES:
         lines = read(name, f'leaf{n:04d}')
-        if lines is None: return None
+        if lines is None: c['missing'] += 1; continue
         head = open(os.path.join(HERE, 'claude_probe', 'opus', f'page{n:04d}.txt'), encoding='utf-8').readline().split()
         truth = split_markers(join_lines(truth_lines(n)))
-        N, S, D, I, M, H, errs = wer(truth, drop_lead(marker_words(lines), head))
+        N, S, D, I, M, H, errs = wer(truth, split_markers(drop_lead(marker_words(lines), head)))   # split_markers: a marker written as a plain digit glued to its word
         c['N'] += N; c['S'] += S; c['D'] += D; c['I'] += I; c['M'] += M; c['H'] += H; errs_all += [(n, e) for e in errs]
-    print(f"{name:26s} {c['N']:5d} {c['S']:4d} {c['D']:3d} {c['I']:3d}  {(c['S']+c['D']+c['I'])/c['N']*100:6.2f}%  {c['H']:2d}/{c['M']}   {secs(name, [f'leaf{n:04d}' for n in TRUTH_LEAVES])}")
+    if not c['N']: return None
+    print(f"{name:26s} {c['N']:5d} {c['S']:4d} {c['D']:3d} {c['I']:3d}  {(c['S']+c['D']+c['I'])/c['N']*100:6.2f}%  {c['H']:2d}/{c['M']}   {secs(name, [f'leaf{n:04d}' for n in TRUTH_LEAVES])}{missing(c)}")
     if verbose:
         for n, (a, b) in errs_all: print(f'      leaf {n}: truth {a} -> read {b}')
     return c
@@ -91,7 +94,7 @@ def set2(name, verbose):
     c = collections.Counter()
     for h, page in HARD.items():
         lines = read(name, page)
-        if lines is None: return None
+        if lines is None: c['missing'] += 1; continue
         tl = [l for l in open(os.path.join(HERE, 'hard', 'truth', h + '.txt'), encoding='utf-8').read().split('\n') if l.strip()]
         head, foot = tl[0].split(), ' '.join(tl[-FOOT[h]:]).split()
         truth = [w for w in join_lines(tl[1:-FOOT[h]]) if key(w)]
@@ -108,7 +111,8 @@ def set2(name, verbose):
             elif op == 'delete': c['D'] += i2 - i1
             else: c['I'] += j2 - j1
             if verbose: print('      ', h, truth[i1:i2], '->', hyp[j1:j2])
-    print(f"{name:26s} {c['N']:5d} {c['S']:4d} {c['D']:3d} {c['I']:3d}  {(c['S']+c['D']+c['I'])/c['N']*100:6.1f}%   {c['kept']:4d} / {c['as_s']:3d} / {c['mixed']:2d} / {c['ls']-c['kept']-c['as_s']-c['mixed']:3d}   {secs(name, list(HARD.values()))}")
+    if not c['N']: return None
+    print(f"{name:26s} {c['N']:5d} {c['S']:4d} {c['D']:3d} {c['I']:3d}  {(c['S']+c['D']+c['I'])/c['N']*100:6.1f}%   {c['kept']:4d} / {c['as_s']:3d} / {c['mixed']:2d} / {c['ls']-c['kept']-c['as_s']-c['mixed']:3d}   {secs(name, list(HARD.values()))}{missing(c)}")
     return c
 
 if __name__ == '__main__':
@@ -136,6 +140,8 @@ def latin(names, verbose):
         for h, page in (('h5', 'leon0120'), ('h6', 'leon0260')):
             lines = read(n, page)
             if lines is None: continue
+            if '[margin]' in lines: lines = lines[:lines.index('[margin]')]      # readings made with the Claude prompt
+            lines = [l for l in lines if not l.startswith('[column')]
             a = opus(h); b = [w for w in join_lines(lines) if key(w)]
             sm = difflib.SequenceMatcher(None, [key(w) for w in a], [key(w) for w in b], autojunk=False)
             ops = [o for o in sm.get_opcodes() if o[0] != 'equal']

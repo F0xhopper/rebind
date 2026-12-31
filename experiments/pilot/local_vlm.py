@@ -15,6 +15,8 @@ from readings import DATA, TRUTH_LEAVES
 PAGES = [(f'leaf{n:04d}', os.path.join(DATA, 'img', f'leaf{n:04d}.jpg')) for n in TRUTH_LEAVES]
 PAGES += [(p, os.path.join(DATA, 'hard', 'img', p + '.jpg'))
           for p in ('burke0030', 'burke0060', 'burke0100', 'burke0150', 'leon0120', 'leon0260')]
+PAGES += [(p, os.path.join(DATA, 'unseen', 'img', p + '.jpg')) for p in ('parker0030', 'parker0070', 'parker0110', 'parker0150', 'ingram0020', 'ingram0040', 'ingram0060', 'ingram0080')
+          if os.path.exists(os.path.join(DATA, 'unseen', 'img', p + '.jpg'))]     # the third set, fetched by unseen/fetch_unseen.sh
 
 def image_bytes(path, max_edge):
     if not max_edge:
