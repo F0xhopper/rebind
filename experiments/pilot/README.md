@@ -16,6 +16,8 @@ Nothing here is pipeline code.
 | `score.py` | Word errors of each engine against the answer key (four pages, 1,424 words) |
 | `score_probe.py` | The same for the Claude transcriptions in `claude_probe/` |
 | `vote.py`, `vote4.py`, `analyse.py`, `sheet.py` | Engine-against-engine comparisons on 21 pages; `sheet.py` prints one page line by line |
+| `local_vlm.py`, `score_vlm.py` | Read the pages with a local vision model served by llama.cpp, and score the result |
+| `tworeads.py` | Counts how many of a first reading's errors a second reading would flag |
 | `truth/` | The answer key for four pages of the 1920s book |
 | `claude_probe/` | What four Claude models wrote when asked to transcribe those four pages |
 | `hard/` | A second set: four pages printed in 1757 with the long s, two Latin pages from 1882 in two columns |
@@ -108,6 +110,75 @@ About 1,200 and 980 words of body text. There is no key for these pages, so the 
 - Haiku read the Greek letters that key the apparatus as `0` and `×`.
 - All three Claude readings kept the two columns in order. Tesseract's automatic layout analysis did too, and put the margin notes after the body.
 
+### Two local vision models, whole pages
+
+Run on 31 December after the tables above. Both are open-weight models with Apache-2.0 weights, run through the stock `llama-server` of llama.cpp 1.2.0 (Homebrew) on the same M4 Pro with 24 GB, one whole page per request, using each model card's own prompt and settings. Nothing else was installed.
+
+| Model | Files used | Size |
+|---|---|---|
+| LightOnOCR-3-0.8B | `prithivMLmods/LightOnOCR-3-0.8B-GGUF`, `Q8_0` text model and `bf16` projector (a community conversion of `lightonai/LightOnOCR-3-0.8B`) | 1.0 GB |
+| PaddleOCR-VL-1.8 | `PaddlePaddle/PaddleOCR-VL-1.8-GGUF`, Baidu's own BF16 conversion and projector | 1.8 GB |
+
+`score_vlm.py` scores them on body text: these models write flowing Markdown, so it removes the Markdown marks, drops a running head, and on set 2 leaves the running head, catchword and signature mark out of the answer key (685 words, not 702).
+
+**Set 1, 1920s English, 1,424 words, 24 footnote markers**
+
+| Reader | Errors (sub/del/ins) | Word error rate | Markers found | Seconds a page |
+|---|---|---|---|---|
+| LightOnOCR-3-0.8B | 1 / 0 / 1 | 0.14% | 24/24 | 4.8 |
+| PaddleOCR-VL-1.8 | 1 / 15 / 16 | 2.25% | 24/24 | 4.8 |
+
+- LightOnOCR's two errors: a footnote number `1` read as `i`, and the signature mark `9` at the foot of a page, which the answer key leaves out (every Claude model has that one too).
+- PaddleOCR-VL misread the same two and nothing else. Its other 30 errors are footnotes written in a different order: where the page prints its notes in two or three columns, it read down the columns and the answer key reads across.
+- For comparison, from the first table: Claude 0.07%, Marker with Surya 0.35%, ABBYY 0.70%, Kraken PP-OCRv6 1.90%, Tesseract 2.81%.
+
+**Set 2, London 1757, 685 words, 106 with a long s**
+
+| Reader | Errors (sub/del/ins) | Word error rate | Long s: kept ſ / wrote s / misread | Seconds a page |
+|---|---|---|---|---|
+| PaddleOCR-VL-1.8 | 6 / 1 / 1 | 1.2% | 57 / 47 / 2 | 3.6 |
+| LightOnOCR-3-0.8B | 6 / 1 / 8 | 2.2% | 0 / 105 / 1 | 3.5 |
+
+- **Both models corrected the printer.** The page prints `ima-giue it amouuts`. LightOnOCR wrote `imagine` and `amounts`; PaddleOCR-VL wrote `imagine` and kept `amouuts`. Every Claude model, Tesseract and Kraken kept both misprints.
+- PaddleOCR-VL also wrote `making` for `maiming`: a real word in place of a real word. It wrote `perſections` where the page has `perfections`, and `paffion` twice.
+- LightOnOCR's other real misreading is `minutenefs`. The rest of its count is not misreading: the letter-spaced `S E C T.` counted as four words (twice), the running head's page number read as `II`, the Greek catchword read as `Aaa`, and a word broken across the page end.
+- LightOnOCR modernises the long s everywhere. PaddleOCR-VL keeps it on about half the words and is not consistent within a page.
+
+**Set 2, Latin in two columns** (no answer key: differences from the Claude Opus reading, body text)
+
+| Reader | Page h5 | Page h6 |
+|---|---|---|
+| LightOnOCR-3-0.8B | 30 short differences | 31 short differences, 3 longer runs |
+| PaddleOCR-VL-1.8 | 28 short differences, 1 longer run | stopped reading after 369 of 984 words and wrote `*` lines until the token limit |
+
+- Tesseract `lat` had 16 to 21 differences a page from the same reading, and Claude Sonnet had none.
+- LightOnOCR's differences are mostly a Latin word turned into a nearby word: `responsione` to `response`, `siquidem` to `quidem`, `aliud` to `aliquid`, `perfectio` to `perfecto`. It wrote the Greek reference letters of the apparatus as superscript digits. Both columns came out in the right order.
+- Each Latin page took LightOnOCR 17 to 18 seconds.
+
+**Settings that mattered**
+
+- LightOnOCR needs its thinking switched off the way its card says: `--chat-template-kwargs '{"enable_thinking": false}'`. With `--reasoning-budget 0` instead, transcription scored the same, but the layout mode below returned only `</think>` on the 1757 pages.
+- Raising `--image-max-tokens` from the default cap of 2,116 to 4,096 changed no score on sets 1 and 2 and made the two large Latin pages take 12 and 61 minutes each. The default is the setting to use.
+
+**LightOnOCR's layout mode** (prompt `grounding`, six pages, 4 to 7 seconds each). It returns every block with a label and a box. On one 1920s page it labelled the running head, both chapter titles and all five footnotes correctly. On the other it labelled the three columns of footnotes as plain text. On the 1757 pages it labelled the running head `title` on two pages and `header` on one, a footnote `list` on one page and `footnote` on another, and catchwords `text` or `page_number`. So it is a free hint for the labelling stage, not a replacement for it.
+
+### Does a second reading catch the first reading's mistakes?
+
+`tworeads.py` takes each first reading's word errors against the answer key (note markers left out) and asks whether the second reading differs at that spot, so that a comparison would send it to be settled.
+
+| First reading | Errors on set 2 | Flagged by Tesseract `enm` | Flagged by Kraken CATMuS | Flagged by a second local vision model |
+|---|---|---|---|---|
+| Claude Opus | 0 | | | |
+| Claude Sonnet | 1 | 1 | 1 | 1 |
+| Claude Haiku | 2 | 2 | 2 | 2 |
+| LightOnOCR-3-0.8B | 8 | 8 | 6 | 5 |
+| PaddleOCR-VL-1.8 | 7 | 7 | 5 | 4 |
+
+- The two that Kraken did not flag for each local model are the Greek catchword and the word broken across the page end. Neither is a misread word of body text.
+- **Two vision models do not check each other.** LightOnOCR and PaddleOCR-VL agree on `imagine` for the misprint `imagiue`, so comparing them finds nothing there. Tesseract and Kraken both read the misprint as printed. This is one case on four pages, but it is the failure the method is built around.
+- On set 1 the only errors left unflagged are the signature mark `9`, which Tesseract and both vision models also read, and the footnote number `1` read as `I`.
+- The work this makes for the settling step: a Claude reading against Kraken differs in 2.5 to 4.2 places a page, and against Tesseract in 4.2 to 9.8.
+
 ## Caveats
 
 1. **Small.** Ten pages with a key or partial check, from three books. One clean 1920s book supplies most of the words.
@@ -116,6 +187,8 @@ About 1,200 and 980 words of body text. There is no key for these pages, so the 
 4. **The Claude readings did not go through the API.** They were made by subagents of the session that wrote this, one per model, each allowed only to open the images and write its own files. The session log records the model that answered (`claude-opus-5-6`, `claude-sonnet-5-6`, `claude-haiku-5-5`) and shows no other file was opened. The harness showed each image scaled to at most 1,568 pixels on its longer side (2,576 for the 1757 pages). An API run could send larger images and must be costed separately.
 5. **Famous texts.** Aquinas and Burke are in every training set. A model could in principle recall the words. Against that: the models reproduced the printed line breaks, kept two misprints, and agreed on a page of Cajetan's commentary that is not a commonly reproduced text. It still needs testing on obscure books.
 6. **Speed** is wall time on a laptop CPU, including model loading where the tool reloads per page (Kraken, Marker). It ranks the engines; it is not a tuned figure.
+7. **The local vision models were run on whole pages.** That is how LightOnOCR is meant to be used. PaddleOCR-VL is meant to be given regions cut out by its own layout model, which was not installed, so its footnote order and its failure on the dense Latin page may not happen in its full pipeline. Not tested: Granite Docling v2 (its llama.cpp support is still an open pull request, so the stock server does not load it), the larger LightOnOCR-3-4B, and any quantisation other than the two above.
+8. **`score_vlm.py` is a little kinder than the other scorers.** It rejoins a word the model left split as `impos- sible`, and on set 2 it does not ask for the running head, catchword or signature mark.
 
 ## Reproducing
 
@@ -134,6 +207,16 @@ sh hard/fetch_hard.sh
 PILOT_DATA=data/hard python tesseract_ocr.py <tessdata dir> eng enm script/Latin lat eng+lat
 PILOT_DATA=data/hard python kraken_ocr.py catmus <model> burke0030 burke0060 burke0100 burke0150
 python hard/score_hard.py         # add  -v kraken  to list one reading's errors
+
+# local vision models: llama.cpp's llama-server, and the two GGUF pairs named in the results
+llama-server -m LightOnOCR-3-0.8B.Q8_0.gguf --mmproj LightOnOCR-3-0.8B.mmproj-bf16.gguf --port 8118 -c 16384 -np 1 -ngl 99 \
+    --chat-template-kwargs '{"enable_thinking": false}'
+python local_vlm.py lighton08 --max-edge 2048 --temp 0.2 --top-p 0.9
+python local_vlm.py lighton08_grounding --prompt grounding --max-edge 2048 --temp 0.2 --top-p 0.9
+llama-server -m PaddleOCR-VL-1.8-GGUF.gguf --mmproj PaddleOCR-VL-1.8-GGUF-mmproj.gguf --port 8118 -c 16384 -np 1 -ngl 99
+python local_vlm.py paddle18_page --prompt "OCR:" --max-tokens 4096
+python score_vlm.py               # add  -v  to list every error
+python tworeads.py                # add  -v  to list the errors no second reading flagged
 ```
 
 Model files: Tesseract language data from <https://github.com/tesseract-ocr/tessdata_best>; CATMuS-Print from <https://zenodo.org/records/10592716> (CC BY 4.0); PP-OCRv6 for Kraken from <https://zenodo.org/records/21788410> (Apache-2.0).
