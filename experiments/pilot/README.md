@@ -17,6 +17,7 @@ Nothing here is pipeline code.
 | `score_probe.py` | The same for the Claude transcriptions in `claude_probe/` |
 | `vote.py`, `vote4.py`, `analyse.py`, `sheet.py` | Engine-against-engine comparisons on 21 pages; `sheet.py` prints one page line by line |
 | `local_vlm.py`, `score_vlm.py` | Read the pages with a local vision model served by llama.cpp, and score the result |
+| `mistral_ocr.py`, `mistral_conf.py` | Read the pages with Mistral's hosted OCR, and test its word confidence scores against its errors |
 | `tworeads.py` | Counts how many of a first reading's errors a second reading would flag |
 | `truth/` | The answer key for four pages of the 1920s book |
 | `claude_probe/` | What four Claude models wrote when asked to transcribe those four pages |
@@ -162,6 +163,22 @@ Run on 31 December after the tables above. Both are open-weight models with Apac
 
 **LightOnOCR's layout mode** (prompt `grounding`, six pages, 4 to 7 seconds each). It returns every block with a label and a box. On one 1920s page it labelled the running head, both chapter titles and all five footnotes correctly. On the other it labelled the three columns of footnotes as plain text. On the 1757 pages it labelled the running head `title` on two pages and `header` on one, a footnote `list` on one page and `footnote` on another, and catchwords `text` or `page_number`. So it is a free hint for the labelling stage, not a replacement for it.
 
+### Mistral OCR 4.1 (hosted)
+
+Run on 31 December through `POST /v1/ocr` with model `mistral-ocr-latest`, one page image per request, with layout blocks and word confidence scores switched on. Fourteen pages were billed (the ten, then four again with header and footer extraction): about 6 cents at the listed $4 per 1,000 pages. Scored with `score_vlm.py`, under the same body-text rules as the local models.
+
+| Pages | Errors (sub/del/ins) | Word error rate | | Seconds a page |
+|---|---|---|---|---|
+| Set 1, 1920s English, 1,424 words | 0 / 30 / 31 | 4.28% | 24/24 footnote markers | 1.7 |
+| Set 2, London 1757, 685 words | 30 / 1 / 3 | 5.0% | long s: wrote s on 78 words, misread 28, kept none | 1.3 |
+| Set 2, Latin, against Claude Opus | | | 16 and 14 short differences a page | 4 |
+
+- **Set 1: not one misread word.** All 61 counted errors are footnotes written in a different order on the three pages that print their notes in columns, plus the signature mark `9`. Counting misread words only, it ties with Claude.
+- **Set 2: it read the long s as `f` in 28 of 106 words**, and as `s` in the other 78, on the same pages: `fame` for `ſame`, `foul` for `ſoul`, `cafe` for `caſe`. It also wrote `imagine` for the misprint `imagiue` (and kept `amouuts`).
+- **Latin: the closest to Claude of any other reader.** Tesseract `lat` had 16 to 21 differences a page and LightOnOCR 30 to 31.
+- **Its confidence scores rank the doubtful words but do not find the dangerous ones** (`mistral_conf.py`, set 2). A cut-off of 0.99 catches 24 of its 28 wrong words and flags 105 of the 710 words on the four pages. A cut-off of 0.90 catches 15 and flags 57. It gave `imagine` 0.981, `fame` 0.998 and `miftake` 0.999.
+- **Its layout labels are right on the 1920s pages and unsafe on the 1757 pages.** On the two 1920s pages checked, running heads came back as `header`, every footnote as `references` and the signature mark as `footer`. On one 1757 page the symbol footnote was typed `footer` together with the catchword and signature mark, so with `extract_footer` on it left the text; on another the footnote and catchword were plain `text`. The pipeline has to do its own labelling and leave that option off.
+
 ### Does a second reading catch the first reading's mistakes?
 
 `tworeads.py` takes each first reading's word errors against the answer key (note markers left out) and asks whether the second reading differs at that spot, so that a comparison would send it to be settled.
@@ -171,13 +188,15 @@ Run on 31 December after the tables above. Both are open-weight models with Apac
 | Claude Opus | 0 | | | |
 | Claude Sonnet | 1 | 1 | 1 | 1 |
 | Claude Haiku | 2 | 2 | 2 | 2 |
+| Mistral OCR 4.1 | 32 | 31 | 30 | 28 |
 | LightOnOCR-3-0.8B | 8 | 8 | 6 | 5 |
 | PaddleOCR-VL-1.8 | 7 | 7 | 5 | 4 |
 
 - The two that Kraken did not flag for each local model are the Greek catchword and the word broken across the page end. Neither is a misread word of body text.
+- The one Mistral error Tesseract did not flag is `fo` for `ſo`: both read the long s as `f` there. Kraken's CATMuS model, trained on old print, misread one of the 106 long-s words where Tesseract `enm` misread 14, so it is the better second reading for books with the long s.
 - **Two vision models do not check each other.** LightOnOCR and PaddleOCR-VL agree on `imagine` for the misprint `imagiue`, so comparing them finds nothing there. Tesseract and Kraken both read the misprint as printed. This is one case on four pages, but it is the failure the method is built around.
 - On set 1 the only errors left unflagged are the signature mark `9`, which Tesseract and both vision models also read, and the footnote number `1` read as `I`.
-- The work this makes for the settling step: a Claude reading against Kraken differs in 2.5 to 4.2 places a page, and against Tesseract in 4.2 to 9.8.
+- The work this makes for the settling step: a Claude reading against Kraken differs in 2.5 to 4.2 places a page, and against Tesseract in 4.2 to 9.8. A Mistral reading against Kraken differs in 5 places a page on set 1 and 9 on set 2.
 
 ## Caveats
 
@@ -215,6 +234,9 @@ python local_vlm.py lighton08 --max-edge 2048 --temp 0.2 --top-p 0.9
 python local_vlm.py lighton08_grounding --prompt grounding --max-edge 2048 --temp 0.2 --top-p 0.9
 llama-server -m PaddleOCR-VL-1.8-GGUF.gguf --mmproj PaddleOCR-VL-1.8-GGUF-mmproj.gguf --port 8118 -c 16384 -np 1 -ngl 99
 python local_vlm.py paddle18_page --prompt "OCR:" --max-tokens 4096
+MISTRAL_API_KEY=... python mistral_ocr.py mistral          # paid: about half a cent a page
+MISTRAL_API_KEY=... python mistral_ocr.py mistral_headers --headers --only leaf0141 leaf0144 burke0060 burke0150
+python mistral_conf.py
 python score_vlm.py               # add  -v  to list every error
 python tworeads.py                # add  -v  to list the errors no second reading flagged
 ```
