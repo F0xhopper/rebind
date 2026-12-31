@@ -1,6 +1,6 @@
 # Research appendices
 
-These seven reports are the detail behind [`../RESEARCH.md`](../RESEARCH.md). Each was compiled on 30 and 31 December 2026 by a separate research pass with one question, then read in full and used to write the main document. A handful of their key claims were checked again against the primary source (listed in section 11 of the main document).
+The first seven reports are the detail behind [`../RESEARCH.md`](../RESEARCH.md). Each was compiled on 30 and 31 December 2026 by a separate research pass with one question, then read in full and used to write the main document. A handful of their key claims were checked again against the primary source (listed in section 11 of the main document).
 
 | File | Question |
 |---|---|
@@ -11,6 +11,10 @@ These seven reports are the detail behind [`../RESEARCH.md`](../RESEARCH.md). Ea
 | [`05-existing-tools.md`](05-existing-tools.md) | pdf-craft, Marker, MinerU, olmOCR, Docling, the Internet Archive's tools, Calibre, and human workflows |
 | [`06-testset-eval.md`](06-testset-eval.md) | Test books with matching reference texts, and how to score output |
 | [`07-licences-law.md`](07-licences-law.md) | Software, model and API licences; copyright in old books; terms of the source sites |
+| [`08-api-layer.md`](08-api-layer.md) | The web and API layer: framework, live progress, database, large uploads, typed web client, tooling |
+| [`09-job-runner.md`](09-job-runner.md) | How to run long, multi-stage jobs: workflow engines, task queues, or a small worker loop |
+
+Reports 08 and 09 were added on 31 December 2026, after the plan, when the owner asked for Rebind to be built as an API first. They are not yet reflected in [`../PLAN.md`](../PLAN.md) or the main document. Their recommendations were read and these claims checked again at the source: the current versions, dates and licences of FastAPI, Starlette, Uvicorn, SQLAlchemy, Alembic, Litestar, SQLModel, Huey and DBOS on PyPI; that FastAPI has had server-sent events built in since 0.135.0; and DBOS's statement that its Conductor service is required for correct recovery with more than one process.
 
 ## How to read the markers
 
