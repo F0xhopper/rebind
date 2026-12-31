@@ -61,6 +61,10 @@ def drop_tail(words, tail):
     while w and ks and key(w[-1]) in ks: w.pop()
     return w
 
+def unspace(l):
+    """Letter-spaced capitals, as old books print headings and running heads (S E C T.), written as one word."""
+    return re.sub(r'(?<![A-Za-z])(?:[A-Z] ){2,}[A-Z](?![A-Za-z])', lambda m: m.group(0).replace(' ', ''), l)
+
 def read(name, page):
     p = os.path.join(DATA, 'vlm_' + name, page + '.md')
     return md_lines(open(p, encoding='utf-8').read()) if os.path.exists(p) else None
@@ -98,7 +102,7 @@ def set2(name, verbose):
         tl = [l for l in open(os.path.join(HERE, 'hard', 'truth', h + '.txt'), encoding='utf-8').read().split('\n') if l.strip()]
         head, foot = tl[0].split(), ' '.join(tl[-FOOT[h]:]).split()
         truth = [w for w in join_lines(tl[1:-FOOT[h]]) if key(w)]
-        hyp = [w for w in drop_tail(drop_lead(join_lines(lines), head), foot) if key(w)]
+        hyp = [w for w in drop_tail(drop_lead(join_lines([unspace(l) for l in lines]), head), foot) if key(w)]
         a = [key(t) for t in truth]; b = [key(t) for t in hyp]
         sm = difflib.SequenceMatcher(None, a, b, autojunk=False); c['N'] += len(truth); c['ls'] += sum('ſ' in t for t in truth)
         for op, i1, i2, j1, j2 in sm.get_opcodes():

@@ -2,6 +2,7 @@
 
   python settle.py cases                                   # build the cases and the line strips
   GEMINI_API_KEY=... python settle.py ask NAME --model gemini-3.5-flash-lite     # paid: one small request a case
+  OPENAI_API_KEY=... python settle.py ask NAME --model gpt-6.2-sol               # the same, to an OpenAI model
   python settle.py score [-v] [--first claude]             # score every settle/answers/*.json
 
 A case is one place, on a page that has an answer key (sets 1, 2 and 3), where a first reading by a vision
@@ -133,33 +134,48 @@ def parse(reply):
     m = re.match(r'^\W*([ABN])\b[\s:.,-]*(.*)$', r)
     return (m.group(1), m.group(2).strip().strip('"“”')) if m else ('?', r)
 
+def gemini_reply(c, model, k):
+    body = {'model': model, 'store': False, 'input': [{'type': 'text', 'text': INSTRUCTIONS.format(A=c['A'], B=c['B'])},
+            {'type': 'image', 'data': base64.b64encode(open(c['strip'], 'rb').read()).decode(), 'mime_type': 'image/jpeg'}]}
+    req = urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/interactions', data=json.dumps(body).encode(),
+                                 headers={'Content-Type': 'application/json', 'x-goog-api-key': k, 'Api-Revision': '2026-05-20',
+                                          'User-Agent': os.environ.get('USER_AGENT', 'book-ocr-research/0.1')})
+    for attempt in range(6):                      # the free and low tiers allow only a few requests a minute
+        try:
+            r = json.load(urllib.request.urlopen(req, timeout=300)); break
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 503) or attempt == 5: print(c['id'], 'FAILED', e, e.read().decode('utf-8', 'replace')[:200]); return None, {}
+            time.sleep(20)
+        except Exception as e:
+            print(c['id'], 'FAILED', e); return None, {}
+    return ' '.join(p.get('text', '') for s in r.get('steps', []) if s.get('type') == 'model_output' for p in s.get('content', []) if p.get('type') == 'text'), {}
+
+def openai_reply(c, model, k):
+    import openai_ocr as O
+    body = {'model': model, 'store': False, 'max_output_tokens': 4000,
+            'input': [{'role': 'user', 'content': [{'type': 'input_text', 'text': INSTRUCTIONS.format(A=c['A'], B=c['B'])}, O.image_part(c['strip'])]}]}
+    r, err = O.post(body, k)
+    if r is None: print(c['id'], 'FAILED', err); return None, {}
+    u = r.get('usage') or {}
+    return O.reply_text(r)[0], {'in': u.get('input_tokens', 0), 'out': u.get('output_tokens', 0)}
+
 def ask(name, model):
-    k = os.environ.get('GEMINI_API_KEY')
-    if not k: sys.exit('set GEMINI_API_KEY')
+    """Put every case not yet answered to a hosted model: an OpenAI model if its name starts with gpt, otherwise Gemini."""
+    var, reply = ('OPENAI_API_KEY', openai_reply) if model.startswith('gpt') else ('GEMINI_API_KEY', gemini_reply)
+    k = os.environ.get(var)
+    if not k: sys.exit('set ' + var)
     os.makedirs(ANSWERS, exist_ok=True); path = os.path.join(ANSWERS, name + '.json')
     asked = json.load(open(os.path.join(OUT, 'ask.json'), encoding='utf-8')); ids = {c['id'] for c in asked}
     done = {a['id']: a for a in json.load(open(path, encoding='utf-8')) if a['id'] in ids} if os.path.exists(path) else {}
+    used = collections.Counter()
     for c in asked:
         if c['id'] in done: continue
-        body = {'model': model, 'store': False, 'input': [{'type': 'text', 'text': INSTRUCTIONS.format(A=c['A'], B=c['B'])},
-                {'type': 'image', 'data': base64.b64encode(open(c['strip'], 'rb').read()).decode(), 'mime_type': 'image/jpeg'}]}
-        req = urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/interactions', data=json.dumps(body).encode(),
-                                     headers={'Content-Type': 'application/json', 'x-goog-api-key': k, 'Api-Revision': '2026-05-20',
-                                              'User-Agent': os.environ.get('USER_AGENT', 'book-ocr-research/0.1')})
-        r = None
-        for attempt in range(6):                      # the free and low tiers allow only a few requests a minute
-            try:
-                r = json.load(urllib.request.urlopen(req, timeout=300)); break
-            except urllib.error.HTTPError as e:
-                if e.code not in (429, 503) or attempt == 5: print(c['id'], 'FAILED', e, e.read().decode('utf-8', 'replace')[:200]); break
-                time.sleep(20)
-            except Exception as e:
-                print(c['id'], 'FAILED', e); break
-        if r is None: continue
-        text = ' '.join(p.get('text', '') for s in r.get('steps', []) if s.get('type') == 'model_output' for p in s.get('content', []) if p.get('type') == 'text')
+        text, usage = reply(c, model, k)
+        if text is None: continue
+        used.update(usage)
         choice, said = parse(text); done[c['id']] = {'id': c['id'], 'choice': choice, 'text': said}
         json.dump(list(done.values()), open(path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    print(f'{len(done)} answers in {path}')
+    print(f'{len(done)} answers in {path}' + (f"  (tokens: {used['in']} in, {used['out']} out)" if used else ''))
 
 def score(verbose, first=None):
     cases = [c for c in json.load(open(CASES, encoding='utf-8')) if not first or any(n.startswith(first) for n in c['first_readings'])]

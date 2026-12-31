@@ -28,7 +28,7 @@ PAGES = {'u1': 'parker0030', 'u2': 'parker0070', 'u3': 'parker0110', 'u4': 'park
          'u5': 'ingram0020', 'u6': 'ingram0040', 'u7': 'ingram0060', 'u8': 'ingram0080'}
 PART = {'1876': ('u1', 'u2', 'u3', 'u4'), '1743': ('u5', 'u6', 'u7', 'u8')}
 FOOT = {'u5': 1, 'u6': 1, 'u7': 1, 'u8': 1}            # truth lines at the foot: signature mark and catchword
-VLM = (('gemini 3.5 flash-lite', 'gemini35lite'), ('mistral ocr 4.1', 'mistral'), ('lightonocr-3 4b', 'lighton4b'),
+VLM = (('gpt-6.2 sol', 'gpt62sol'), ('gpt-6 luna', 'gpt6luna'), ('gemini 3.5 flash-lite', 'gemini35lite'), ('mistral ocr 4.1', 'mistral'), ('lightonocr-3 4b', 'lighton4b'),
        ('lightonocr-3 0.8b', 'lighton08'), ('paddleocr-vl 1.8', 'paddle18_page'))
 BOX = (('google vision', 'gvision'), ('kraken catmus-print', 'kraken_catmus'), ('kraken pp-ocrv6', 'kraken_ppocr'),
        ('tesseract eng', 'tess_eng'), ('tesseract enm', 'tess_enm'))
