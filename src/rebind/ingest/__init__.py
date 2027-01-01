@@ -83,6 +83,7 @@ def language(code: str) -> str:
 
 def set_details(book: Book, found: dict, source: str) -> None:
     for k, v in found.items():
+        v = re.sub(r"(?<=[Ee]sq);$", ".", v.strip()).rstrip(" ;:,") if isinstance(v, str) else v
         if v and not book.details.get("confirmed"):
             book.details[k] = language(v) if k == "language" else v
     if any(found.values()) and source not in book.details["from"]:

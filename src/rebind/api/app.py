@@ -25,7 +25,7 @@ from .. import __version__, corrections, library, settings
 from ..book import Book
 from ..build import export
 from ..cover import draw
-from ..engines import apple, claude, kraken, local
+from ..engines import apple, claude, kraken, local, rapid
 from ..errors import RebindError, TooLarge
 from ..jobs.db import Once
 from ..jobs.queue import Queue, WrongState, state_of
@@ -71,7 +71,7 @@ class Source(Strict):
 class Run(Strict):
     cap_usd: float = Field(gt=0, le=1000, description="The most this book may ever cost, including what has been spent.")
     quality: Literal["standard", "careful", "offline"] = "standard"
-    checker: Literal["auto", "local", "kraken"] = "auto"
+    checker: Literal["auto", "local"] = "auto"
     free: bool = Field(
         False, description="Spend nothing more: finish with what has been read, and leave the open doubts in the review."
     )
@@ -264,7 +264,7 @@ def create_app(work: Path | None = None, token: str | None = None) -> FastAPI:
         name = re.sub(r"[^\w. -]", "_", Path(filename.replace("\\", "/")).name).strip(". ") or "book"
         if Path(name).suffix.lower() not in {".pdf", ".zip", ".cbz", ".jpg", ".jpeg", ".png", ".tif", ".tiff"}:
             raise ApiError("file_unreadable", "Send a PDF, a ZIP or CBZ of page images, or an image.")
-        root = library.upload_folder(work)
+        root = library.upload_folder(name, work)
         dest, size, seen = root / "source" / name, 0, hashlib.sha256()
         try:
             with open(dest, "wb") as f:
@@ -684,15 +684,15 @@ def engine_list() -> list[dict]:
             "usd_per_page": [0, 0],
         },
         {
-            "name": "kraken-modern",
-            "does": "checks modern print where the Mac's recogniser is missing",
-            "models": [kraken.MODERN],
-            "problem": kraken.ready(kraken.MODERN),
+            "name": "rapidocr",
+            "does": "checks modern print, two seconds a page: worn pages on a Mac, every page elsewhere",
+            "models": ["PP-OCRv6 small"],
+            "problem": rapid.ready(),
             "leaves_machine": False,
             "usd_per_page": [0, 0],
         },
         {
-            "name": "kraken-old",
+            "name": "kraken",
             "does": "checks old print",
             "models": [kraken.OLD],
             "problem": kraken.ready(kraken.OLD),

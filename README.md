@@ -4,9 +4,44 @@ Rebind turns scanned or badly OCR'd books into clean, reflowable, well-typeset E
 
 It is meant for old books, where the usual tools go wrong: footnotes set in columns, running heads, long-s type, Latin, pages a model "improves" while reading. The aim is an ebook whose words are the words on the page, with a real contents list, linked footnotes, printed page numbers and honest metadata.
 
+## Use it
+
+Needs Python 3.13, [uv](https://docs.astral.sh/uv/) and a Claude API account.
+
+```
+uv sync --extra kraken     # leave out --extra kraken if you have no books from before about 1800
+uv run rebind setup        # models for the checking engines, EPUBCheck, and Java if it is missing
+ant auth login             # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+One book, from the command line:
+
+```
+uv run rebind make "My Scanned Book.pdf" --cap 5
+```
+
+The same through the API:
+
+```
+uv run rebind serve        # http://127.0.0.1:8765, with a page to try it on at /docs
+
+curl -X POST http://127.0.0.1:8765/v1/books -H 'content-type: application/json' \
+  -d '{"source": {"type": "path", "path": "~/Books/My Scanned Book.pdf"}, "run": {"cap_usd": 5}}'
+curl http://127.0.0.1:8765/v1/books/my-scanned-book                 # state, progress, cost
+curl -OJ http://127.0.0.1:8765/v1/books/my-scanned-book/files/epub  # the finished book
+```
+
+It takes a PDF, a ZIP or CBZ of page images, a folder of images, or an Internet Archive or IIIF link. Each book gets a folder in `work/` with everything made on the way; stopping at any point loses nothing and nothing is paid for twice. `cap_usd` is the most the book may ever cost.
+
+The page images go to Anthropic. Everything else, including the second reading, happens on your machine. Use it for books in the public domain or that you own.
+
 ## Status
 
-Research, tests and plan. No pipeline has been built yet. The next thing to build is step 0 and step 1 of the plan: one real book, from link to EPUB.
+The pipeline, the command line and the API work and have been run on whole books; [`docs/PLAN.md`](docs/PLAN.md#12-the-build-step-by-step) says what each showed. Known limits:
+
+- Tables are shown as pictures of the page.
+- Pages cannot be reordered, only left out.
+- There is no web page yet. The API is complete without one.
 
 ## Where to start
 
@@ -25,6 +60,8 @@ Read every page twice, with readers that fail in different ways: a vision-langua
 ## Layout
 
 ```
+src/rebind/           the pipeline, command line and API
+tests/                free to run: no network, no paid calls
 docs/                 plan, API, research and appendices
 experiments/pilot/    measurement scripts, answer keys and results
 ```

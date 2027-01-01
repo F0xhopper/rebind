@@ -12,8 +12,11 @@ dependencies = [
   "httpx>=0.29",
   "lxml>=6.2",
   "pillow>=13",
+  "onnxruntime>=1.24",
+  "pyobjc-framework-vision>=13 ; sys_platform == 'darwin'",
   "pypdfium2>=5.16",
   "rapidfuzz>=4",
+  "rapidocr>=3.10",
   "sqlalchemy>=2.1",
   "typst==0.15.2",
   "uvicorn>=0.58",
@@ -21,7 +24,6 @@ dependencies = [
 
 [project.optional-dependencies]
 kraken = ["kraken>=7.3"]
-mac = ["pyobjc-framework-vision>=13 ; sys_platform == 'darwin'"]
 
 [dependency-groups]
 dev = ["pytest>=9", "pytest-xdist>=3.8", "ruff>=0.17", "ty>=1.5", "lxml-stubs"]

@@ -39,6 +39,10 @@ def parse_line(line: str) -> list[dict]:
         if italic and "_" in chunk:
             chunk, closes = chunk.replace("_", "", 1), True
         chunk = chunk.replace("_", "") if re.search(r"\w_|_\w", chunk) else chunk
+        lead = re.match(r"^\^\{?(\d{1,3}|[a-z*†‡§])\}?(?=[“\"‘'(]?[^\W\d_a-z])(.+)$", chunk)
+        if lead:  # a note mark in front of the first word of a paragraph
+            out.append({"ref": lead.group(1)})
+            chunk = lead.group(2)
         m = re.match(rf"^(.*?)\^\{{?(\d{{1,3}}|[a-z*†‡§])\}}?([{re.escape('.,;:!?”’)—-' + chr(34) + chr(39))}]*)$", chunk)
         sign = re.match(rf"^(.*?[\w.,;:!?”’)\"'])([{SIGNS}]{{1,3}})([.,;:!?”’)]*)$", chunk) if not m else None
         if m:

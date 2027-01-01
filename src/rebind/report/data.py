@@ -36,6 +36,8 @@ def review_items(a: Assembler) -> list[dict]:
     """Everything a person should look at, riskiest first. Settling one writes a row in the corrections file."""
     out = list(a.issues)
     for n, t in a.texts.items():
+        if t["kind"] in ("title", "imprint", "contents", "illustrations_list"):  # not in the ebook, which has its own
+            continue
         for d in t["diffs"]:
             if (
                 d["how"] not in ("ask", "review")
@@ -116,7 +118,7 @@ def make(a: Assembler, checks: dict, files: dict[str, str]) -> dict[str, Any]:
             "words": sum(len(x["text"].split()) for x in audit),
             "found": [x for x in audit if x["wrong"]],
             "rules": len(ruled),
-            "rules_wrong": sum(d.get("answer") in ("second", "neither") for d in ruled),
+            "rules_wrong": sum(d.get("answer") not in (d.get("ruled", "first"), "none") for d in ruled),
         },
         "review": items,
         "flags": [

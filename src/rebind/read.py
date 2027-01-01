@@ -11,7 +11,7 @@ from PIL import Image, ImageFilter
 
 from .book import Book, digest
 from .context import Context
-from .engines import apple, claude, kraken, local
+from .engines import apple, claude, kraken, local, rapid
 from .errors import EngineNotReady, PageUnread, RebindError
 from .ingest import set_details
 from .reconcile.align import align
@@ -146,7 +146,7 @@ def read(book: Book, ctx: Context) -> None:
             raise InterruptedError
 
     def second() -> None:
-        ours: dict[str, list[tuple[int, Path]]] = {"apple": [], "kraken": []}
+        ours: dict[str, list[tuple[int, Path]]] = {"apple": [], "rapid": [], "kraken": []}
         for p in todo_second:
             by = checker(book, old, p)
             if by in ours:
@@ -155,8 +155,10 @@ def read(book: Book, ctx: Context) -> None:
                 save_second(p["n"], book.reading(by, p["n"]) or {"lines": []})
         if ours["apple"]:
             apple.read_pages(ours["apple"], str(book.details.get("language") or "en"), save_second, check)
+        if ours["rapid"]:
+            rapid.read_pages(ours["rapid"], save_second, check)
         if ours["kraken"]:
-            kraken.read_pages(ours["kraken"], kraken.OLD if old else kraken.MODERN, save_second, check)
+            kraken.read_pages(ours["kraken"], kraken.OLD, save_second, check)
 
     by_n = {p["n"]: p for p in pages}
 
@@ -228,13 +230,13 @@ WEAK = 0.975  # below this much agreement the fast check is not good enough on i
 
 
 def third_reading(book: Book, ctx: Context, old: bool, pages: list[dict]) -> None:
-    """On worn or crowded pages the fast checker loses words. Kraken is slow and free, and reads those pages as well."""
-    if old or kraken.ready(kraken.MODERN):
+    """On worn or crowded pages the fast checker loses words. A slower one, just as free, reads those pages as well."""
+    if old or rapid.ready():
         return
     weak = []
     for p in pages:
         first, second = book.reading("first", p["n"]), book.reading("second", p["n"])
-        if not first or not second or p.get("digital") or second.get("engine") == "kraken":
+        if not first or not second or p.get("digital") or second.get("engine") == "rapidocr":
             continue
         k = digest("third", first["key"], second["key"])
         have = book.reading("third", p["n"])
@@ -248,7 +250,9 @@ def third_reading(book: Book, ctx: Context, old: bool, pages: list[dict]) -> Non
     if not weak:
         return
     keys, done = dict(weak), 0
-    book.event("note", text=f"The fast check was weak on {len(weak)} pages. Kraken is reading those as well, on this machine.")
+    book.event(
+        "note", text=f"The fast check was weak on {len(weak)} pages. Reading those with RapidOCR as well, on this machine."
+    )
 
     def save(n: int, reading: dict) -> None:
         nonlocal done
@@ -256,7 +260,7 @@ def third_reading(book: Book, ctx: Context, old: bool, pages: list[dict]) -> Non
         done += 1
         ctx.progress("recheck", done, len(weak))
 
-    kraken.read_pages([(n, book.image(n)) for n, _ in weak], kraken.MODERN, save, ctx.check_cancelled)
+    rapid.read_pages([(n, book.image(n)) for n, _ in weak], save, ctx.check_cancelled)
 
 
 def first_key(book: Book, old: bool) -> str:
@@ -271,7 +275,7 @@ def checker(book: Book, old: bool, page: dict) -> str:
         ready = book.reading("archive", page["n"])
         if ready and (ready["lines"] or page["ink"] < 0.004):
             return "archive"
-    return "kraken" if old or book.settings["checker"] == "kraken" or apple.ready() else "apple"
+    return "kraken" if old else "rapid" if apple.ready() else "apple"
 
 
 def second_key(book: Book, old: bool, page: dict) -> str:

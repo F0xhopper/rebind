@@ -22,7 +22,7 @@
   set align(center)
   fit(d.title, range(236, 76, step: -6), 1200pt, 980pt, 0.36em)
   if d.subtitle != "" {
-    v(64pt, weak: false)
+    v(120pt, weak: false)
     emph(fit(d.subtitle, range(84, 50, step: -4), 1040pt, 260pt, 0.4em))
   }
 }))

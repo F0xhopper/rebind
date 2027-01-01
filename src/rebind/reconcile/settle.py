@@ -58,6 +58,18 @@ def compare(text: str, readings: list[dict]) -> dict:
     return best
 
 
+def first_row(reading: dict | None) -> str:
+    """The letters of the line at the top of a page, without its page number."""
+    rows = sorted((reading or {"lines": []})["lines"], key=lambda ln: ln["box"][1])[:1]
+    return letters([w["text"] for w in rows[0]["words"] if not any(c.isdigit() for c in w["text"])]) if rows else ""
+
+
+def is_head(d: dict, heads: list[str]) -> bool:
+    """Words only the checker has that are the running head, which is left out of the book anyway."""
+    said = letters([w for w in d["second"] if not any(c.isdigit() for c in w)])
+    return len(said) > 5 and sum(fuzz.ratio(said, h) > 84 for h in heads) >= 4
+
+
 def long_gap(d: dict) -> bool:
     """Whole phrases that only one side has. Noise from a checker that lost a line is not one."""
     if d["kind"] == "missing":
@@ -109,11 +121,14 @@ def settle(book: Book, ctx: Context) -> None:
     for r in aligned.values():
         vocab.update(key(t["t"]) for ln in r["lines"] for t in ln["tokens"] if t.get("s") == "agreed")
 
+    heads = [top for n in pages if (top := first_row(book.reading("second", n)))]
     jobs = []
     for n, r in aligned.items():
         for d in r["diffs"]:
             d["id"] = hashlib.sha1(f"{n}|{d['box']}|{d['first']}|{d['second']}".encode()).hexdigest()[:10]
             d["how"] = rule(d, vocab, old)
+            if d["kind"] == "missing" and is_head(d, heads):
+                d["how"] = "head"
             if d["how"] == "rule" and int(d["id"], 16) % 10 == 0:
                 d["audit"] = True
             if d["how"] == "ask" or d.get("audit"):
@@ -127,6 +142,8 @@ def settle(book: Book, ctx: Context) -> None:
 
     def decide(job) -> None:
         n, r, d = job
+        if d["id"] not in saved and ctx.free and d.pop("audit", None):  # the rule's own answer stands, unaudited
+            return
         if d["id"] in saved:
             d.update(answer=saved[d["id"]]["answer"], text=saved[d["id"]]["text"])
             return
@@ -149,6 +166,8 @@ def settle(book: Book, ctx: Context) -> None:
         choice, said = claude.settle(ctx, strip(book, n, d["strip"]), b if swap else a, a if swap else b, n)
         if choice in "AB":
             choice = "first" if (choice == "A") != swap else "second"
+        if choice == "N" and len(letters([said])) < 0.5 * min(len(letters(x)) for x in (d["first"], d["second"]) if x):
+            choice = "?"  # a scrap of the place is not a reading of it
         d.update(answer={"N": "neither", "?": "none"}.get(choice, choice), text=said)
 
     book.path("decisions").mkdir(exist_ok=True)
@@ -207,6 +226,7 @@ def rule(d: dict, vocab: collections.Counter, old: bool) -> str:
         apart = {frozenset(x) for x in zip(a[0], b[0], strict=True) if x[0] != x[1]}
         if real != other and apart == {frozenset("fs")}:
             d["answer"], d["text"] = ("first" if real else "second"), ""
+            d["ruled"] = d["answer"]
             return "rule"
         if real and not other and len(apart) == 1 and apart <= SLIPS:
             return "rule"

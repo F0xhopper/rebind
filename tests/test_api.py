@@ -230,7 +230,7 @@ def test_upload_and_delete(api, scans):
         ]
         == b
     )
-    assert len(list(api.work.glob("upload-*"))) == 1
+    assert len(list(api.work.glob("*/book.toml"))) == 1
     drain(api)
     s = api.get(f"/v1/books/{b}").json()
     assert s["state"] == "ready" and s["pages"]["total"] == len(fake.PAGES) and s["source"]["name"] == "my book.cbz"
@@ -291,7 +291,7 @@ def test_events_resume(work, scans, engines):
 
 def test_health_and_engines(api):
     assert api.get("/v1/health").json()["api"] == "ok"
-    assert {"claude", "kraken-modern"} <= {e["name"] for e in api.get("/v1/engines").json()["engines"]}
+    assert {"claude", "rapidocr"} <= {e["name"] for e in api.get("/v1/engines").json()["engines"]}
     assert "/v1/books/{ident}/run" in api.get("/v1/openapi.json").json()["paths"]
 
 

@@ -16,7 +16,7 @@ from lxml import etree
 from ..errors import EngineNotReady
 from ..settings import MODELS
 
-OLD, MODERN = "catmus-print-fondue-large.mlmodel", "ppocrv6-medium.safetensors"
+OLD = "catmus-print-fondue-large.mlmodel"  # early print, with the long s
 
 
 def program() -> str | None:

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import secrets
 import unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -58,10 +57,18 @@ def create(ref: str, work: Path | None = None, *, reuse: bool = False) -> Book:
     raise RebindError("There are too many books with that name.")
 
 
-def upload_folder(work: Path | None = None) -> Path:
-    root = (work or settings.WORK) / f"upload-{secrets.token_hex(4)}"
-    (root / "source").mkdir(parents=True)
-    return root
+def upload_folder(name: str, work: Path | None = None) -> Path:
+    """A new folder for a file that is being sent, named after the file."""
+    base = name_for("file", name)
+    for i in range(1, 1000):
+        root = (work or settings.WORK) / (base if i == 1 else f"{base}-{i}")
+        try:
+            root.mkdir(parents=True, exist_ok=False)
+        except FileExistsError:
+            continue
+        (root / "source").mkdir()
+        return root
+    raise RebindError("There are too many books with that name.")
 
 
 def find(ident: str, work: Path | None = None) -> Book:

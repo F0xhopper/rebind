@@ -80,6 +80,7 @@ def label(book: Book, ctx: Context) -> None:
     else:
         for ln in asked:
             ln.label, ln.why = guess(ln), "a rule, unchecked"
+    below_notes({n: pages[n] for n in running}, is_old(book))
     for n, lines in pages.items():
         rows = [
             {
@@ -185,13 +186,28 @@ def catchwords(pages: dict[int, list[Line]]) -> None:
     for n, after in zip(order, order[1:], strict=False):
         starts = [letters([ln.text]) for ln in pages[after] if ln.label == "body"]
         for ln in pages[n]:
-            said = letters([ln.text])
-            if ln.label == "body" and ln.indent > 10 and ln.short < 1.5 and len(ln.text.split()) <= 3 and len(said) > 1:
+            words = ln.text.split()
+            while len(words) > 1 and SIGNATURE.match(words[0]):  # the printer's mark and the catchword on one row
+                words = words[1:]
+            said = letters(words)
+            if ln.label == "body" and ln.indent > 7 and ln.short < 1.5 and len(words) <= 2 and len(said) > 1:
                 if any(x.startswith(said) for x in starts):
                     ln.label, ln.why = "catchword", "repeats the first word of the next page"
 
 
 ENDING = ("finis", "theend", "theendofthebook", "finisoperis")
+
+
+def below_notes(pages: dict[int, list[Line]], old: bool) -> None:
+    """Nothing but notes comes after a note, and in old books nothing but notes comes after the catchword."""
+    for lines in pages.values():
+        for col in {ln.col for ln in lines}:
+            inside = False
+            for ln in (x for x in lines if x.col == col):
+                inside = inside or ln.label == "footnote" or (old and ln.label == "catchword" and ln.at < 0.93)
+                if inside and ln.label not in REMOVED and ln.label not in ("footnote", "ending", "margin", "table"):
+                    ln.label, ln.why = "footnote", "below the notes"
+
 
 NOTE_START = re.compile(r"^(\d{1,3}|[*†‡§‖¶]{1,3}|\([a-z0-9]{1,2}\)|[a-z]\))$")
 
@@ -216,6 +232,9 @@ def footnotes(pages: dict[int, list[Line]]) -> None:
             marked_above = {t["ref"] for ln in live[:i] for t in ln.tokens if "ref" in t}
             mark = live[i].tokens[0].get("ref") or live[i].tokens[0].get("t", "").strip(".()")
             small = not rest or sum(s < 0.96 for s in rest) >= 0.7 * len(rest)
+            again = any(live[k].tokens[0].get("ref") == mark for k in starts if k > i)
+            if again and mark not in marked_above:  # the mark at the head of a paragraph, and its note further down
+                continue
             if small or mark in marked_above:
                 first = i
                 break

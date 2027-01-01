@@ -11,16 +11,11 @@ import zipfile
 from pathlib import Path
 
 from . import settings
-from .engines import kraken
+from .engines import kraken, rapid
 from .errors import FileUnreadable
 from .ingest.net import Fetcher
 
 MODELS = (
-    (
-        kraken.MODERN,
-        "https://zenodo.org/api/records/21788410/files/medium.safetensors/content",
-        "e3411a453ce3b9e9efae3f8631d85762",
-    ),
     (
         kraken.OLD,
         "https://zenodo.org/api/records/10592716/files/catmus-print-fondue-large.mlmodel/content",
@@ -73,5 +68,8 @@ def install(only: str | None = None) -> None:
                     f.extractall(settings.TOOLS, filter="tar")
     if not shutil.which("ebook-convert"):
         print("Calibre is not installed. It is only needed for Kindle and Kobo copies: https://calibre-ebook.com")
+    if only in (None, "models"):
+        print("RapidOCR: loading its models")
+        rapid.engine()  # fetches them the first time and checks them
     if not kraken.program():
-        print("Kraken is not installed. Add it with: uv sync --extra kraken")
+        print("Kraken is not installed. It is only needed for books with the long s (before about 1800): uv sync --extra kraken")

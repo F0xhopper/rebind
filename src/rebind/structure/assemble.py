@@ -569,6 +569,10 @@ class Assembler:
             t = ts[i]
             page = t.get("p", page)
             found = next((k for k, x in enumerate(notes) if k not in used and x["page"] == page and x["mark"] == t["ref"]), None)
+            if found is None:  # one mark and one note left on the page belong together, whatever sign was read
+                spare = [k for k, x in enumerate(notes) if k not in used and x["page"] == page]
+                open_marks = [1 for us, j in places if "ref" in us[j] and us[j].get("p", page) == page]
+                found = spare[0] if len(spare) == len(open_marks) == 1 else None
             if found is None:
                 ts[i] = {"lost_ref": t["ref"], "p": page}
                 self.issue("note_mark", page, None, f"The mark '{t['ref']}' on this page has no note.", 2)
