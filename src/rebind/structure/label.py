@@ -5,6 +5,7 @@ from __future__ import annotations
 import collections
 import concurrent.futures as cf
 import re
+import statistics
 import threading
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -80,6 +81,12 @@ def sort_lines(book: Book, texts: dict[int, dict]) -> Sorted:
     gutters = {n: find_gutter(best_boxes(book, n), scope[n]["width"]) for n in running}
     if sum(g is not None for g in gutters.values()) < 0.3 * len(running):  # one odd page does not make a book in columns
         gutters = dict.fromkeys(running)
+    else:  # a column mostly taken up by pictures has few words, so look again where the other pages have their gutter
+        usual = statistics.median(g / scope[n]["width"] for n, g in gutters.items() if g is not None)
+        for n in running:
+            if gutters[n] is None:
+                g = find_gutter(best_boxes(book, n), scope[n]["width"], 0.04)
+                gutters[n] = g if g is not None and abs(g / scope[n]["width"] - usual) < 0.05 else None
     for n in running:
         set_columns(pages[n], gutters[n])
         weigh(book.image(n), pages[n])
@@ -103,6 +110,7 @@ def sort_lines(book: Book, texts: dict[int, dict]) -> Sorted:
     printed = printed_numbers(pages, [p["n"] for p in in_scope(book)])
     for n in running:
         captions(pages[n], drawn[n])
+    entries({n: pages[n] for n in running})
     return Sorted(scope, pages, running, gutters, drawn, printed)
 
 
@@ -320,6 +328,51 @@ def tables(pages: dict[int, list[Line]]) -> None:
                     ln.label, ln.why = "table", "between rows of a table"
 
 
+CARRIES_ON = "carries on a list entry"
+
+
+def entries(pages: dict[int, list[Line]]) -> None:
+    """Lists: names, dates, addresses. Each entry ends with a full stop or a number, and its further lines hang to the right."""
+    for lines in pages.values():
+        i, run, slip = 0, [], 0
+        while i <= len(lines):
+            size = entry_at(lines, i)
+            if size:
+                run.append((i, size))
+                i, slip = i + size, 0
+                continue
+            slip += 1
+            if slip > 1 or i >= len(lines) or lines[i].label != "body" or lines[i].bold:
+                if len(run) >= 6:
+                    for at, n in run:
+                        for k, ln in enumerate(lines[at : at + n]):
+                            before = lines[at + k - 1]
+                            new = k == 0 or (before.short > 2 and before.text.endswith(".") and ln.text[:1].isupper())
+                            ln.label, ln.why = "entry", "one of a list" if new else CARRIES_ON
+                run, slip = [], 0
+            i += 1
+
+
+def entry_at(lines: list[Line], i: int) -> int:
+    """How many lines the list entry starting here has, or 0 if none starts here. All the lines hung under the first belong to it."""
+    if (
+        i >= len(lines)
+        or lines[i].label != "body"
+        or lines[i].bold
+        or not (lines[i].text[:1].isupper() or lines[i].text[:1].isdigit())
+    ):
+        return 0
+    first, n = lines[i], 1
+    tall = first.box[3] - first.box[1]
+    while i + n < len(lines) and n < 15:
+        ln = lines[i + n]
+        hung = 0.5 * tall < ln.box[0] - first.box[0] < 6 * tall
+        if ln.label != "body" or ln.bold or ln.caps or ln.col != first.col or ln.gap > 2.2 or not hung:
+            break
+        n += 1
+    return n if re.search(r"[.\d][)\]\"”’]*$", lines[i + n - 1].text) else 0
+
+
 def printed_numbers(pages: dict[int, list[Line]], scope: Iterable[int]) -> dict[int, str]:
     """Each page's printed number: read where it is printed, worked out between pages that agree, never made up at the ends."""
     seen: dict[int, tuple[str, int]] = {}
@@ -427,8 +480,9 @@ def captions(lines: list[Line], drawn: list[list[int]]) -> None:
             if not under or not -0.5 * step < ln.box[1] - bottom:
                 continue
             near = ln.box[1] - bottom < (4 if not taken else 0.9) * step
+            dates = taken and not any(c.isalpha() for c in ln.text)  # years under the names
             inside = ln.box[0] > box[0] - 2 * step and ln.box[2] < box[2] + 2 * step
-            if not near or not inside or taken >= 5 or not (ln.centred or ln.short > 4 or ln.caps or ln.bold):
+            if not near or not inside or taken >= 5 or not (ln.centred or ln.short > 4 or ln.caps or ln.bold or dates):
                 break
             ln.label, ln.why = "caption", "right under a picture"
             bottom, taken = ln.box[3], taken + 1
@@ -473,19 +527,14 @@ def guess_after(ln: Line, above: Line | None) -> str:
         and ln.gap < 4
     ):
         return "heading_continued"  # the title under a bare chapter number
-    if (
-        headed
-        and above
-        and apart
-        and ln.gap < 3.2
-        and len(ln.text) < 90
-        and (ln.caps == above.caps or ln.bold or HEADING.match(above.text))
-    ):
+    if headed and above and apart and ln.gap < 3.2 and len(ln.text) < 90 and (ln.caps == above.caps or HEADING.match(above.text)):
         return "heading_continued"
     if apart and ln.gap > 1.25 and len(ln.text) < 80 and not re.search(r"[,;]$", ln.text) and len(key(ln.text)) > 3:
         return "section_heading"
     if above is not None and above.label == "verse" and ln.short > 2 and ln.gap < 1.5:
         return "verse"
+    if above is not None and above.col == ln.col and above.short < 1 and ln.gap < 1.3:
+        return "body"  # the line above is full: this is the rest of it
     return "verse" if 1.2 < ln.indent < 9 and ln.short > 2.5 and ln.text[:1].isupper() and not ln.centred else "body"
 
 

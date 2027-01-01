@@ -12,13 +12,13 @@ from .. import corrections
 from ..book import Book
 from ..read import in_scope
 from ..text import EDGE, is_number, key, known, letters
-from .label import HEADING, REMOVED, UNCHECKED, starts_note
+from .label import CARRIES_ON, HEADING, REMOVED, UNCHECKED, starts_note
 from .measure import Line, load
 from .typography import capital, clean, title_case, typeset
 
 TERMINAL = re.compile(r"[.!?:][\"'”’)\]]*$")
 HEADS = {"chapter_heading": 1, "section_heading": 2, "sub_heading": 3}
-APART = {"quote", "verse", "epigraph", "attribution", "ending", "caption", "table", "margin"}
+APART = {"quote", "verse", "epigraph", "attribution", "ending", "caption", "table", "margin", "entry"}
 TYPES = (
     ("preface", r"preface"),
     ("foreword", r"foreword"),
@@ -359,6 +359,8 @@ class Assembler:
                     continue
                 label = "body" if ln.label in ("heading_continued", "dedication") else ln.label
                 start = self.starts(ln, before, para, label, body_seen == 0)
+                if label == "entry":
+                    start = ln.why != CARRIES_ON
                 if start or para is None:
                     para = {"type": {"body": "p"}.get(label, label), "tokens": [], "page": n, "box": ln.box}
                     if label == "verse":

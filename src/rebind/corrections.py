@@ -28,6 +28,7 @@ LABELS = {
     "signature_mark",
     "catchword",
     "footnote",
+    "entry",
     "margin",
     "table",
     "remove",

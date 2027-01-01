@@ -112,7 +112,7 @@ def book_shape(pages: dict[int, list[Line]]) -> Shape:
     return Shape(statistics.median(letters or [20.0]), statistics.median(steps or [60.0]), statistics.median(widths or [1000.0]))
 
 
-def find_gutter(second: dict, width: int) -> float | None:
+def find_gutter(second: dict, width: int, least: float = 0.15) -> float | None:
     """The empty strip between two columns of text, if the page has one. Words of a single column cross every strip."""
     words = [w["box"] for ln in second["lines"] for w in ln["words"] if len(w["text"]) > 1]
     if len(words) < 120:
@@ -122,7 +122,7 @@ def find_gutter(second: dict, width: int) -> float | None:
         x = k / 200 * width
         left, right = sorted(b[2] for b in words if b[2] <= x), sorted(b[0] for b in words if b[0] >= x)
         crossed = len(words) - len(left) - len(right)
-        if min(len(left), len(right)) > 0.15 * len(words) and crossed < 0.015 * len(words):
+        if min(len(left), len(right)) > least * len(words) and crossed < 0.015 * len(words):
             edges = left[int(0.98 * len(left))], right[int(0.02 * len(right))]
             if best is None or (crossed, edges[0] - edges[1]) < best[0]:
                 best = (crossed, edges[0] - edges[1]), sum(edges) / 2

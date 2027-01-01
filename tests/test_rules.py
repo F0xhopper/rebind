@@ -300,6 +300,8 @@ def test_short_words_in_worn_type_go_by_the_words_of_the_book():
     assert not no_word("hut", "but", vocab)
     judged = lambda a, b: worn({"first": [a], "second": [b], "answer": "second", "text": ""}, vocab)  # noqa: E731
     assert judged("houses", "nouses") == "nouses"
+    assert judged("meeting", "me ting") == "me ting" and judged("hesitate", "hestitate") == "hestitate"
+    assert not no_word("hesitate", "hestitate", vocab)  # perhaps the printer's own slip: not for a rule to settle
     assert judged("like", "lake") == ""  # i does not wear into a: the judge is believed
 
 
@@ -340,3 +342,24 @@ def test_a_corrected_word_keeps_the_punctuation_round_it():
     assert same_edges("Seffa.”", "Sessa.") == "Sessa.”"
     assert same_edges("“torrent,”", "current") == "“current,”"
     assert same_edges("(tho", "the") == "(the"
+
+
+def test_a_list_is_not_taken_for_headings_or_verse():
+    from rebind.structure.label import CARRIES_ON, entries
+    from rebind.structure.measure import Line
+
+    def page(rows):
+        return [Line(1, f"l{i}", [], [x, 40 * i, x + 300, 40 * i + 36], text=t) for i, (x, t) in enumerate(rows)]
+
+    names = page([(20, "Frederick Walter"), (60, "Burnand."), *[(20, f"John Cooper {c}.") for c in "ABCDEF"]])
+    entries({1: names})
+    assert all(ln.label == "entry" for ln in names) and [ln.why == CARRIES_ON for ln in names[:3]] == [False, True, False]
+    cut = page([(20, "1847—J. Lawley, Obadiah O."), (60, "Britain."), *[(20, f"184{c}—John Judson.") for c in range(6)]])
+    entries({1: cut})
+    assert cut[1].why == CARRIES_ON  # the stop after an initial does not end the entry
+    poem = page(
+        [(20, "I come to where the old Corn Mill"), (60, "Cast its long shadows down the hill;"), (20, "Through the rent sails,")]
+        * 4
+    )
+    entries({1: poem})
+    assert all(ln.label == "body" for ln in poem)

@@ -19,7 +19,7 @@ from .align import align, printed_lines, union
 
 HARD_SHARE = 0.85  # readings that agree on less than this send the page to the careful reader
 AUDIT_LINES, AUDIT_RULED = 24, 12
-VERSION = 7
+VERSION = 8
 
 
 def strip(book: Book, n: int, box: list[int], pad: float = 0.45) -> Image.Image:
@@ -288,6 +288,8 @@ def no_word(a: str, b: str, vocab: collections.Counter) -> bool:
     """b is a damaged likeness of the real word a. Short strings are in every word list, so there this book's own words decide."""
     if min(len(a), len(b)) <= 3:
         return len(a) > 1 and vocab[a] >= 20 and vocab[a] > 50 * vocab[b] and abs(len(a) - len(b)) < 2 and fuzz.ratio(a, b) >= 50
+    if len(b) > len(a):  # wear takes strokes away; a letter too many may be the printer's own misprint, so someone must look
+        return False
     return (known(a) or vocab[a] > 1) and not known(b) and vocab[b] <= 1 and fuzz.ratio(a, b) >= 60
 
 
@@ -299,6 +301,13 @@ def worn(d: dict, vocab: collections.Counter) -> str:
     a, b = key(d["first"][0]), key(said.replace(" ", ""))
     if not a.isalpha() or not b or a == b:
         return ""
+    bits = [key(w) for w in said.split()]
+    if (
+        len(bits) > 1 and (not all(known(w) for w in bits) or len(b) == len(a) - 1) and fuzz.ratio(a, b) >= 60
+    ):  # a letter worn away to nothing: me ting
+        return said
+    if known(a) and not known(b) and not vocab[b] and fuzz.ratio(a, b) >= 80:  # worn, or the printer's own slip: a person decides
+        return said
     # two words, both real, where the one this book never uses differs only by letters that wear into one another: houses, nouses
     faint = (
         len(a) == len(b)
@@ -329,6 +338,17 @@ def same_place(d: dict, lines: list[dict]) -> bool:
         return True
     li = d["after"][0] if d["after"] else -1
     near = {key(t["t"]) for ln in lines[max(0, li - 2) : li + 3] for t in ln["tokens"] if "t" in t and t.get("s") != "agreed"}
+    row = d["box"]
+    for ln in lines if row else []:  # the same row, in the next column
+        has = {key(t["t"]) for t in ln["tokens"] if "t" in t}
+        if (
+            len(d["second"]) > 1
+            and ln["box"]
+            and ln["box"][1] < row[3]
+            and row[1] < ln["box"][3]
+            and {key(w) for w in d["second"]} <= has
+        ):
+            return True
     telling = [key(w) for w in d["second"] if len(key(w)) > 3]
     return li >= 0 and bool(telling) and all(w in near for w in telling)
 
