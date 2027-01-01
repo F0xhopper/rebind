@@ -6,16 +6,17 @@ It is meant for old books, where the usual tools go wrong: footnotes set in colu
 
 ## Status
 
-Research and plan only. No pipeline has been built yet.
+Research, tests and plan. No pipeline has been built yet. The next thing to build is step 0 and step 1 of the plan: one real book, from link to EPUB.
 
 ## Where to start
 
 | Document | What it is |
 |---|---|
-| [`docs/PLAN.md`](docs/PLAN.md) | The architecture, the phases, what gets built first, the test set, how quality is measured, the cost per book, the risks, and the decisions still open |
+| [`docs/PLAN.md`](docs/PLAN.md) | What is being built and how, [the build step by step](docs/PLAN.md#12-the-build-step-by-step), the test books, the cost per book, the risks, and the decisions still open |
+| [`docs/API.md`](docs/API.md) | The HTTP API: every endpoint, the states a book goes through, errors |
 | [`docs/RESEARCH.md`](docs/RESEARCH.md) | What the plan rests on: OCR engines compared, how these systems fail and how to catch it, what a well-made EPUB contains, existing tools, licences. Every claim from the web has its source; what was measured here is kept separate from what was read |
-| [`docs/research/`](docs/research/README.md) | Seven longer reports behind the research document |
-| [`experiments/pilot/`](experiments/pilot/README.md) | The small measurements: several OCR engines and four Claude models on pages from three old books, with scripts and results |
+| [`docs/research/`](docs/research/README.md) | Twelve longer reports behind the research document |
+| [`experiments/pilot/`](experiments/pilot/README.md) | The small measurements: some twenty OCR engines and models on pages from five old books, with scripts and results |
 
 ## The idea in one paragraph
 
@@ -24,7 +25,7 @@ Read every page twice, with readers that fail in different ways: a vision-langua
 ## Layout
 
 ```
-docs/                 plan, research and appendices
+docs/                 plan, API, research and appendices
 experiments/pilot/    measurement scripts, answer keys and results
 ```
 

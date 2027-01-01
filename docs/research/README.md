@@ -13,8 +13,11 @@ The first seven reports are the detail behind [`../RESEARCH.md`](../RESEARCH.md)
 | [`07-licences-law.md`](07-licences-law.md) | Software, model and API licences; copyright in old books; terms of the source sites |
 | [`08-api-layer.md`](08-api-layer.md) | The web and API layer: framework, live progress, database, large uploads, typed web client, tooling |
 | [`09-job-runner.md`](09-job-runner.md) | How to run long, multi-stage jobs: workflow engines, task queues, or a small worker loop |
+| [`10-book-sources.md`](10-book-sources.md) | Links, libraries, PDFs and image folders: what each allows and how to fetch it safely |
+| [`11-covers.md`](11-covers.md) | Cover sizes, drawing a typographic cover, fonts, using the scan's own |
+| [`12-lessons-from-an-earlier-service.md`](12-lessons-from-an-earlier-service.md) | What an earlier OCR service of the owner's got wrong and fixed |
 
-Reports 08 and 09 were added on 31 December 2026, after the plan, when the owner asked for Rebind to be built as an API first. They are not yet reflected in [`../PLAN.md`](../PLAN.md) or the main document. Their recommendations were read and these claims checked again at the source: the current versions, dates and licences of FastAPI, Starlette, Uvicorn, SQLAlchemy, Alembic, Litestar, SQLModel, Huey and DBOS on PyPI; that FastAPI has had server-sent events built in since 0.135.0; and DBOS's statement that its Conductor service is required for correct recovery with more than one process.
+Reports 08 and 09 were added on 31 December 2026, after the plan, when the owner asked for Rebind to be built as an API first. Reports 10 to 12 followed the same day. The plan was rewritten to use all five. For 08 and 09, their recommendations were read and these claims checked again at the source: the current versions, dates and licences of FastAPI, Starlette, Uvicorn, SQLAlchemy, Alembic, Litestar, SQLModel, Huey and DBOS on PyPI; that FastAPI has had server-sent events built in since 0.135.0; and DBOS's statement that its Conductor service is required for correct recovery with more than one process.
 
 ## How to read the markers
 

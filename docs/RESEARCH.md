@@ -2,12 +2,14 @@
 
 Research done on 30 and 31 December 2026 for Rebind, a tool that turns scanned or badly OCR'd books into clean, reflowable EPUBs. The plan built on these findings is in [`PLAN.md`](PLAN.md).
 
+**Updated after a second round of tests.** Section 1.10 is newer than the rest of section 1 and wins wherever the two differ. The most important change: through its real API, Claude Haiku is less reliable on old print than the first test showed.
+
 ## How to read this document
 
 Two kinds of statement appear here, and they are kept apart.
 
 - **Measured** means I ran it on this project's machine and the scripts and results are in [`experiments/pilot/`](../experiments/pilot/README.md). Section 1 is entirely measured. Elsewhere a measured fact is marked "(measured, §1)".
-- **Read** means it comes from a web page, paper, repository or documentation page. Every such claim carries its link. The seven reports in [`research/`](research/README.md) hold the full detail and say, claim by claim, whether the source was opened or only seen as a search snippet.
+- **Read** means it comes from a web page, paper, repository or documentation page. Every such claim carries its link. The reports in [`research/`](research/README.md) hold the full detail and say, claim by claim, whether the source was opened or only seen as a search snippet.
 
 Paragraphs headed "What this means" are my judgement, not findings.
 
@@ -15,16 +17,16 @@ Prices, model names and leaderboard positions are as of 31 December 2026 and wil
 
 ## Short answers to the brief's questions
 
-1. **Is Mistral's OCR the best choice?** Not on the evidence available. Its public results on old print are weak (79% on printed historical English where Gemini scored 93%; 57% on an independent rerun of the "old scans" tests), it returns positions for blocks only, it has no footnote block type, and its own documentation says it can invent text on blank pages. It is cheap ($4 per 1,000 pages) and should get one slot in a paid comparison, but nothing suggests it will win. (§2.2)
-2. **Is Claude good at this?** On the ten pages I could check, the Claude models were the most accurate readers of everything tried, including the cheapest one, and including 1757 type with the long s, where Tesseract and Apple Vision got one word in five wrong. That is a small test on famous texts and it did not go through the API. Published work says general vision models quietly "correct" what they read, and in my test one Claude model did replace a Latin word with a more common one. So a Claude reading is a strong first reading and cannot be trusted alone. (§1.2 to §1.5, §2.3, §3)
-3. **What else is worth testing?** Hosted: Gemini's small models, Azure's Read and Layout. Local: PaddleOCR-VL-1.8, LightOnOCR-3, Granite Docling V2, and as second readers Tesseract 5 and Kraken. The Internet Archive's own text is a free second reading and was the best conventional one on 1920s print. (§2)
-4. **Does reading every page twice catch errors?** In the pilot every error by a model reader that I found was exposed by disagreement with a second reading, and the two best readings of the 1920s pages shared no error. Published studies of two-reader checks report the same pattern, with the limit that errors both readers share survive. Nobody has measured how often that happens on old books, so the plan measures it before relying on it. (§3)
+1. **Is Mistral's OCR the best choice?** No, and this is now measured. On modern print it reads well but puts footnotes out of order. On long-s print it read 62 of 170 long-s words with an `f`. Mistral's general models do better: 5 Flash comes close to Claude Haiku, but returned nothing for dense Latin pages. (§1.10, §2.2)
+2. **Is Claude good at this?** Yes, with the right settings. Through the API, Haiku misread no word on 2,688 words of modern print. On 1,212 words of old print it made 0.2% to 1.3% errors at high effort and up to 4.5% at its default. Sonnet misread none. GPT-6.2 Sol is as good as Sonnet and dearer. A Claude reading is a strong first reading and cannot be trusted alone. (§1.10, §2.3, §3)
+3. **What else was tested?** Gemini Flash-Lite, two GPT-6 models, Google Cloud Vision, four Mistral models and three local models, all on the same pages. Google Cloud Vision is the fastest good second reader for modern print and cannot read the long s. Kraken is the best second reader for old print. (§1.10)
+4. **Does reading every page twice catch errors?** In every pilot run so far, yes: over six runs of Haiku on old pages, Kraken flagged every misread word. The limit is an error both readers share, and one was found: an italic letter that Kraken and five models all misread the same way. How often that happens on a whole book is still unknown. (§1.10, §3)
 5. **Should a language model clean up the text?** No. Three studies found that LLM correction of historical OCR makes text worse or mostly changes spelling conventions, and the tools that did this have been walking it back. A model should choose between readings and label lines. It should not retype. (§3.4)
 6. **Is pdf-craft already good enough?** No. It cannot run its OCR locally on a Mac, its footnote linking is off by default and its careful mode depends on a proprietary hosted scoring service, it deletes hyphens and dashes at line ends without checking, it drops printed page numbers, and it has no second reading or review step. Nothing else found is good enough either. (§6)
 7. **What does a well-made EPUB contain?** A hand-built container that passes EPUBCheck and Ace, a real contents list and landmarks, a page list tied to the printed page numbers, footnotes linked both ways and marked up so readers show them as pop-ups, honest metadata, a restrained stylesheet that leaves font and size to the reader, and language tags on foreign phrases. Report 04 turns this into a 70-item checklist. (§5)
 8. **How should quality be measured?** Against page-by-page transcriptions tied to the same scan, which exist on English Wikisource for good stand-in books. Two of the books suggested in the brief have no usable reference at all and need hand-keyed sample pages. One number is not enough: report word errors, omissions, unsupported insertions, moved blocks, wrong-but-real words, and footnote and heading scores separately. (§7)
-9. **What shape and language?** A Python library with a command line on top, working through cached stages in a per-book folder. A job service can wrap the same library later. (§8)
-10. **What does a book cost?** Between nothing (all local) and about $15 for a 400-page book, depending on which model reads it. A sensible middle is under $5. (§9)
+9. **What shape and language?** Python: a library, a worker that runs books, an HTTP API over them, and a small command line. A web page later uses only the API. (§8, reports 08, 09 and 12)
+10. **What does a book cost?** About $2 for 400 pages with the recommended engines, up to about $3 when the readings differ a lot, and nothing when everything runs locally. (Plan, section 11)
 11. **What are the legal traps?** Three libraries that must never be imported (ebooklib, PyMuPDF, the Standard Ebooks toolset), one family of model weights whose licence reaches the output (Datalab's Surya and Chandra), source-site terms (CCEL, Project Gutenberg, the Internet Archive's rules for bots), and UK copyright in translations, which runs 70 years after the translator's death. (§10)
 
 ---
@@ -122,6 +124,29 @@ I downloaded the published source of pdf-craft 2.7.1 and its EPUB writer and con
 - **Text every reading agrees on was not audited.**
 - **The Claude readings did not use the API.** They were made by subagents of the research session, one per model, restricted to opening the page images. The session log names the answering model and shows no other file was read. Images were shown at 1,568 pixels on the long side (2,576 for the 1757 pages). Speed and cost through the API are estimates (§9).
 - **Aquinas and Burke are famous.** A model might be recalling the words. Against that: printed line breaks were reproduced, two misprints were kept, and a page of Cajetan's commentary was read as consistently as the rest. Obscure books still need testing.
+
+### 1.10 The second round: real APIs, more engines, new scans
+
+Done on 31 December 2026. Full tables, scripts and limits: [`experiments/pilot/README.md`](../experiments/pilot/README.md). Two obscure books in scans newer than the models were added, so there are now sixteen pages with an answer key, from four books, and two Latin pages without one.
+
+| Reader | 1920s | 1876 | 1757, long s | 1743, long s | Cost of 400 pages |
+|---|---|---|---|---|---|
+| Claude Haiku 5.5, default effort | 0.07% | 0% | 2.3%, 4.5% | 1.1%, 0.4% | $0.41 |
+| **Claude Haiku 5.5, high effort** | 0.63% (word order) | 0% | 0.6%, 1.0%, 1.3% | 0.2%, 0.2%, 1.3% | $0.55 to $0.62 |
+| Claude Sonnet 5.6 | not run through the API | not run | 0.4% | 0% | $5.53 |
+| GPT-6.2 Sol | 0.07% | 0% | 0.4% | 0% | about $9.40 |
+| GPT-6 Luna | 0.91% | 0% | 1.2% | 0.19% | $0.76 |
+| Mistral 5 Flash, low effort | 0.28% | 0.08% | 1.5% | 0.38% | about $0.60; fails on dense pages |
+| Gemini 3.5 Flash-Lite | 0.28% | 0.40% | 1.3%, one page refused | 0.38% | $0.63 |
+| LightOnOCR-3-4B, local | 0.07% | 0% | 1.2%, writes s for ſ | 0.38% | free |
+| Mistral OCR 4.1 | 4.28% (footnote order) | 0% | 5.0% | 7.4% | $1.60 |
+
+Several figures in a cell are separate runs. Much of what is left for the best readers is page furniture, not misread words.
+
+- **Settling.** Given the picture of a line and two readings, Claude Sonnet chose the printed text in 51 of 51 cases at high effort and 49 at default. GPT-6.2 Sol got 49, Haiku 26, Gemini Flash-Lite 20.
+- **Thinking must stay on** for Haiku: without it, most of one dense page was dropped and the reply looked normal.
+- **Cut-off replies are a real failure:** two Mistral models spent the whole allowance thinking and returned nothing.
+- **Not measured:** punctuation, italics, headings, paragraphs, poor scans, and the whole chain run together.
 
 ---
 
@@ -239,8 +264,8 @@ Accuracy columns give the best evidence found for old print. "Mine" means §1. P
 
 - Use **a vision-language model as the first reading** and **a conventional engine as the second**. The first brings accuracy, footnote markers and old letterforms. The second brings word positions, confidence, a different way of failing, and no ability to invent fluent text.
 - The second reader depends on the book. Scans with ABBYY text on the Archive already have a good one for free. Books before about 1800 need Kraken with an early-print model. Otherwise Tesseract or Kraken with PP-OCRv6.
-- For the first reader, Claude Haiku 5.5 and Sonnet 5.6 are the leading candidates on my evidence, and Gemini's Flash models on published evidence. Mistral OCR is not a leading candidate. Local models are unproven on this material and need a test, because a fully offline mode is worth having.
-- None of this is settled until the same pages are run through the real APIs with a larger answer key. That is the first phase of the plan.
+- The first reader is Claude Haiku 5.5, at high effort for old print, with Claude Sonnet 5.6 for hard pages and for settling differences (§1.10). A fully offline mode works for clean modern print.
+- The same pages have now been run through the real APIs (§1.10). A larger answer key, about 260 pages, is step 6 of the plan.
 
 ---
 
@@ -419,11 +444,11 @@ No existing scoring tool handles a whole book whose footnotes have moved. The re
 
 ## 8. Shape and language
 
-This section is judgement.
+This section is judgement, updated after the owner asked for an API first and a web page later.
 
 - **Python.** Every engine worth using has Python bindings or a Python reference implementation: Tesseract, Kraken, PaddleOCR, Docling, the MLX model runners, the Anthropic and Mistral SDKs. The scoring libraries are Python. Nothing in the pipeline is limited by the speed of the glue; the time goes in OCR.
-- **Library first, command line on top.** The work is a sequence of stages with expensive, cacheable results (page images, readings, decisions). A library with a per-book working folder makes each stage re-runnable and inspectable, which matters most while the method is still being measured.
-- **A service later.** A website needs a queue, storage and accounts. Those wrap a library cleanly and distort it if built first. The one thing to do now for the website's sake is to keep all state in the working folder and all configuration in one file per book, so a job runner can call the same functions.
+- **Library first, with a worker and an API around it.** The work is a sequence of stages with expensive, cacheable results (page images, readings, decisions). A library with a per-book working folder makes each stage re-runnable and inspectable.
+- **The API stays thin.** FastAPI, a jobs table in SQLite and one worker process (reports 08 and 09). All state stays in the working folder, so the API and the worker can be replaced without touching it. Hosting it for other people would need accounts and stronger limits, and is a separate decision.
 - **Hosted or local models.** Both, behind one interface. Hosted reading is currently the most accurate and cheap enough. Local reading is free, private and unproven on this material.
 
 ---
@@ -432,7 +457,7 @@ This section is judgement.
 
 ### 9.1 Cost of one 400-page book
 
-Claude figures are my estimates from the documented formulas: about 4,700 image tokens and 300 prompt tokens in, 800 tokens out per page. They exclude thinking tokens, which are billed as output and cannot be disabled on Sonnet and Opus, so real costs on those two will be higher. InkBench's finding that Gemini's measured cost was several times its list price is the warning here.
+**Superseded by the measured costs in §1.10 and section 11 of the plan.** The table below was calculated before any API was called and is kept because it covers models that were not tested. About 4,700 image tokens and 300 prompt tokens in, 800 tokens out per page, without thinking tokens.
 
 | First reading | Standard | Batch |
 |---|---|---|
@@ -453,6 +478,8 @@ Added to that:
 - Settling disagreements from small image crops, at about three per page: Haiku about $0.10, Sonnet about $1.80.
 
 A book read by Haiku in batch, labelled and adjudicated by Sonnet, comes to roughly $4. Read by Sonnet in batch it is roughly $7. All-local it is free and slower.
+
+Those two totals are superseded too: the plan now puts the recommended setup at about $2 to $3.
 
 The API has no free tier and a $5 minimum purchase. Max, Ultra and Team plans include monthly API credits that can be claimed (<https://platform.claude.com/docs/en/about-claude/pricing>).
 

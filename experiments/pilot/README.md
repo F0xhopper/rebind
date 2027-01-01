@@ -293,6 +293,25 @@ The Claude readings in the overview were made by subagents of a session, not thr
 - As the settling judge through the API, Sonnet chose the printed text in 49 of 51 cases at default effort (one reply had no usable answer, and one accepted `fort` for `ſort` where neither reading was right) and in 51 of 51 at high effort, at 0.26 cents a case. One run each.
 - The whole test cost about 46 cents. Costs are measured tokens at list prices, on pages of 100 to 380 words; the two Latin pages cost about half a cent each.
 
+### General Mistral models (hosted)
+
+Mistral OCR takes no instructions. Mistral's general models accept images too, and can be told what a long s is. `mistral_chat.py` gives three of them the same pages and instructions as the other hosted readers. One run each, on 31 December 2026.
+
+| Reader | Set 1 | Set 2 (1757) | Set 3 (1876) | Set 3 (1743) | Long s kept, of 170 | Two Latin pages | Seconds a page (set 1) |
+|---|---|---|---|---|---|---|---|
+| Mistral 5 Flash, low effort | 0.28% | 1.5% | 0.08% | 0.38% | 166 | **returned nothing** | 8 |
+| Mistral 5 Flash, default | 0.77% | 9.1% (one page cut off) | 0.32% | 0.38% | 156 | **returned nothing** | 19 |
+| Mistral Medium 3.5, default | 0.14% | 1.9% | 0.08% | 3.42% | 80 | 124 short differences from Opus | 5 |
+| Mistral Large 4, low effort | 0.28% | 3.2% | 0.08% | 1.14% | 143 | 115 short differences from Opus | 16 |
+| Mistral Large 4, default | ten of eighteen pages came back empty and one timed out | | | | | | 81 |
+
+- **Mistral 5 Flash at low effort is the best of them**, far better than Mistral OCR on old print and close to Haiku at high effort. At $0.21 and $0.60 per million tokens, 400 ordinary pages come to about 60 cents, the same as Haiku.
+- **It cannot be the reader.** On the two dense Latin pages it spent its whole allowance of 12,000 tokens thinking and returned no text, at both settings.
+- **Thinking can use up the reply.** At its default Large 4 did this on ten pages. Neither model can switch thinking off. A reader must treat a reply cut off at the limit as a failure, even when some text came back.
+- Medium changed one misprint to the right word (`imagine`) and turned the other into a third form (`amouts`).
+- A possible use: a spare first reader from another maker, for pages that are not dense. It was not tried as the settling judge.
+- Cost: about 57 cents for the Flash and Large runs, at list prices, plus Medium's 37,508 input and 11,115 output tokens.
+
 ### Google Cloud Vision (hosted, conventional)
 
 Google's document text detection is a conventional OCR service: it returns a box and a confidence for every word and symbol, which is what a second reading needs. Run through `images:annotate` with a service account (`google_vision_ocr.py`); an API key made for Gemini was refused. About one second a page.
@@ -475,6 +494,7 @@ GEMINI_API_KEY=... python gemini_ocr.py gemini35lite --model gemini-3.5-flash-li
 GEMINI_API_KEY=... python gemini_ocr.py gemini35lite_modern --model gemini-3.5-flash-lite --modern --only leaf0060 leaf0100 leaf0141 leaf0144
 OPENAI_API_KEY=... python openai_ocr.py gpt62sol --model gpt-6.2-sol       # paid: about 2.5 cents a page
 OPENAI_API_KEY=... python openai_ocr.py gpt6luna --model gpt-6-luna        # paid: about 0.2 cents a page
+MISTRAL_API_KEY=... python mistral_chat.py mistral-5-flash_low --model mistral-5-flash --effort low      # paid: also run with mistral-medium-3-5 and mistral-large-4
 python claude_ocr.py haiku55api --model claude-haiku-5-5       # paid: about 0.1 cents a page; signs in with `ant auth login` or ANTHROPIC_API_KEY
 python claude_ocr.py haiku55api_high --model claude-haiku-5-5 --effort high
 python claude_ocr.py sonnet56api --model claude-sonnet-5-6 --only burke0030 burke0060 burke0100 burke0150 ingram0020 ingram0040 ingram0060 ingram0080      # paid: about 1.4 cents a page
