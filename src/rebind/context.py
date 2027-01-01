@@ -22,7 +22,9 @@ class Context:
         cap_usd: float,
         cancelled: Callable[[], bool] = lambda: False,
         say: Callable[[str], None] = lambda s: None,
+        free: bool = False,
     ):
+        self.free = free  # finish with what has been paid for, and spend nothing more
         self.book, self.cap, self._cancelled, self.say = book, cap_usd, cancelled, say
         self._lock, self._spent, self._held = threading.Lock(), book.spent(), 0.0
         self._last = 0.0
@@ -40,6 +42,8 @@ class Context:
 
     def hold(self, usd: float) -> None:
         """Set money aside before a paid call, so that calls running at the same time cannot pass the cap together."""
+        if self.free:
+            raise CapReached("Some pages have not been read yet, and this run may not spend anything.")
         with self._lock:
             if self._spent + self._held + usd > self.cap:
                 raise CapReached(f"The cap of ${self.cap:.2f} would be passed (${self._spent:.2f} spent). Raise it to carry on.")
@@ -89,7 +93,10 @@ class Limiter:
             except Exception as e:
                 verdict, wait = classify(e)
                 if verdict == "credit":
-                    raise ProviderCredit(f"The {self.name} account is out of credit. Add credit, then run the book again.") from e
+                    raise ProviderCredit(
+                        f"The {self.name} account is out of credit. Add credit and run the book again, or finish it for free with what has been read."
+                        ""
+                    ) from e
                 if verdict != "retry":
                     raise
                 if attempt == self.tries - 1:

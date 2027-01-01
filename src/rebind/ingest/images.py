@@ -29,6 +29,18 @@ def wanted(name: str) -> bool:
     return Path(name).suffix.lower() in SUFFIXES and not any(p.startswith(".") or p == "__MACOSX" for p in parts)
 
 
+def frames(source) -> int:
+    """How many pages one image file holds. Only TIFF files hold more than one."""
+    try:
+        with Image.open(source, formats=FORMATS) as im:
+            return getattr(im, "n_frames", 1) if im.format == "TIFF" else 1
+    except (Image.DecompressionBombError, OSError, SyntaxError, ValueError):
+        return 1  # save_page says what is wrong with it
+    finally:
+        if hasattr(source, "seek"):
+            source.seek(0)
+
+
 def save_page(source, dest: Path) -> list[tuple[int, int]]:
     """Save every frame of an image as a page JPEG. Returns the size of each; dest is used for the first only."""
     sizes = []

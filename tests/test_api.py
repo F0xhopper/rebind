@@ -293,3 +293,45 @@ def test_health_and_engines(api):
     assert api.get("/v1/health").json()["api"] == "ok"
     assert {"claude", "kraken-modern"} <= {e["name"] for e in api.get("/v1/engines").json()["engines"]}
     assert "/v1/books/{ident}/run" in api.get("/v1/openapi.json").json()["paths"]
+
+
+def test_a_light_worker_leaves_reading_to_others(api, scans):
+    b = ready(api, scans)
+    run(api, b)
+    assert not work_once(api.queue, "light", light=True)
+    other = add(api, scans)
+    assert work_once(api.queue, "light", light=True)
+    assert api.get(f"/v1/books/{other}").json()["state"] == "ready" and api.get(f"/v1/books/{b}").json()["state"] == "running"
+
+
+def test_a_worker_told_to_stop_hands_its_job_back(work, scans, engines):
+    q = create_app(work, token="").state.queue
+    book = library.create(str(scans), work)
+    q.add(book.id, "run", {"cap_usd": 5})
+    env = {**os.environ, "FAKE_SLOW": "0.3", "PYTHONPATH": str(Path(fake.__file__).parent)}
+    p = subprocess.Popen([sys.executable, fake.__file__, str(work)], env=env)
+    end = time.time() + 30
+    while time.time() < end and not any(e["kind"] == "stage" and e["stage"] == "read" for e in book.events()):
+        time.sleep(0.02)
+    p.terminate()
+    assert p.wait(10) == 0
+    assert (q.last(book.id).state, q.last(book.id).tries) == ("queued", 0)
+
+
+def test_one_request_makes_a_finished_book(api, scans):
+    r = api.post("/v1/books", json={"source": {"type": "path", "path": str(scans)}, "run": {"cap_usd": 5}})
+    assert r.status_code == 202
+    work_once(api.queue, "w")
+    b = api.get(f"/v1/books/{r.json()['id']}").json()
+    assert (b["state"], b["details"]["title"]) == ("built", "The Forest Road")
+    assert api.get(f"/v1/books/{b['id']}/files/epub").status_code == 200
+
+
+def test_one_upload_makes_a_finished_book(api, scans, tmp_path):
+    z = tmp_path / "b.zip"
+    with zipfile.ZipFile(z, "w") as f:
+        for p in sorted(scans.iterdir()):
+            f.write(p, p.name)
+    r = api.put("/v1/books/upload?filename=b.zip&cap_usd=5", content=z.read_bytes())
+    work_once(api.queue, "w")
+    assert api.get(f"/v1/books/{r.json()['id']}").json()["state"] == "built"

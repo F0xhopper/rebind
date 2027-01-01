@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import CursorResult, delete, or_, select, true, update
 from sqlalchemy.exc import IntegrityError
 
 from ..book import Book
@@ -64,14 +64,15 @@ class Queue:
 
     # the worker's side
 
-    def take(self, worker: str) -> Job | None:
-        """The oldest job that nobody has, or whose worker has gone quiet."""
+    def take(self, worker: str, light: bool = False) -> Job | None:
+        """The oldest job that nobody has, or whose worker has gone quiet. A light worker leaves reading books to others."""
         now = time.time()
         with self.sessions.begin() as s:
             job = s.scalars(
                 select(Job)
                 .where(or_(Job.state == "queued", (Job.state == "running") & (Job.lease_until < now)))
-                .order_by(Job.id)
+                .where(Job.kind != "run" if light else true())
+                .order_by(Job.kind != "run", Job.id)
                 .limit(1)
             ).first()
             if not job:
@@ -92,7 +93,16 @@ class Queue:
                 .values(lease_until=time.time() + LEASE)
             )
             stop = s.scalar(select(Job.cancel).where(Job.id == job))
-            return done.rowcount == 1, bool(stop)  # type: ignore[attr-defined]
+            return isinstance(done, CursorResult) and done.rowcount == 1, bool(stop)
+
+    def hand_back(self, job: int, worker: str) -> None:
+        """A worker that is closing gives its job to the next one, without it counting as a failure."""
+        with self.sessions.begin() as s:
+            s.execute(
+                update(Job)
+                .where(Job.id == job, Job.worker == worker, Job.state == "running")
+                .values(state="queued", lease_until=0.0, tries=Job.tries - 1)
+            )
 
     def finish(self, job: int, worker: str, state: str, reason: str | None = None, error: dict | None = None) -> bool:
         with self.sessions.begin() as s:
@@ -101,7 +111,7 @@ class Queue:
                 .where(Job.id == job, Job.worker == worker, Job.state == "running")
                 .values(state=state, reason=reason, error=error, finished=time.time(), lease_until=0.0)
             )
-            return r.rowcount == 1  # type: ignore[attr-defined]
+            return isinstance(r, CursorResult) and r.rowcount == 1
 
 
 def state_of(book: Book, job: Job | None) -> tuple[str, str | None, dict | None]:

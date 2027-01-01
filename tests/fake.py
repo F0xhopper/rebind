@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 import rebind
-from rebind.engines import claude, kraken
+from rebind.engines import apple, claude, kraken
 from rebind.errors import ProviderCredit
 
 FONT = Path(rebind.__file__).parent / "cover" / "fonts" / "EBGaramond.ttf"
@@ -244,6 +244,7 @@ def install(patch) -> Engines:
         patch(claude, name, fn)
     patch(claude, "signed_in", lambda: None)
     patch(kraken, "read_pages", read_pages)
+    patch(apple, "ready", lambda: "not in tests")
     return e
 
 

@@ -54,9 +54,16 @@ def details(meta: dict) -> dict:
     publisher, place = first(m.get("publisher")), ""
     if " : " in publisher or re.match(r"^[^:]+:\s", publisher):
         place, publisher = (x.strip(" []") for x in publisher.split(":", 1))
+    publisher = re.sub(r"^(printed\s+)?(by|for)\s+", "", publisher.strip(" :;,[]"), flags=re.I)
+    publisher = re.sub(r"^printed (by|for) ", "", publisher, flags=re.I).replace("...", "").strip(" ,;:")
+    title, sub = first(m.get("title")).strip(" /"), ""
+    head, colon, rest = re.sub(r"(\s*:\s*)+", " : ", title).partition(" : ")
+    if colon and len(head) > 5:
+        title, sub = head.strip(), rest.strip(" /")
     year = re.search(r"\b1[4-9]\d\d\b|\b20\d\d\b", first(m.get("date") or m.get("year")))
     return {
-        "title": first(m.get("title")).strip(" /"),
+        "title": title,
+        "subtitle": sub,
         "author": author,
         "publisher": publisher,
         "place": place,

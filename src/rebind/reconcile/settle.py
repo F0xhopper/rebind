@@ -14,12 +14,12 @@ from ..book import Book, digest
 from ..context import Context
 from ..engines import claude
 from ..read import NOT_READ, in_scope, is_old, offline
-from ..text import EDGE, key, letters, parse_line, plain
+from ..text import EDGE, key, known, letters, parse_line, plain
 from .align import align, union
 
 HARD_SHARE = 0.85  # readings that agree on less than this send the page to the careful reader
 AUDIT_LINES, AUDIT_RULED = 24, 12
-VERSION = 4
+VERSION = 5
 
 
 def strip(book: Book, n: int, box: list[int], pad: float = 0.45) -> Image.Image:
@@ -40,6 +40,32 @@ def context(tokens: list[str], i1: int, i2: int) -> str:
     return " ".join([*tokens[max(0, i1 - 4) : i1], "[[" + (" ".join(tokens[i1:i2]) or "(nothing)") + "]]", *tokens[i2 : i2 + 4]])
 
 
+def compare(text: str, readings: list[dict]) -> dict:
+    """The first reading against one or two checking readings. A word that either of them saw is agreed."""
+    tries = sorted((align(text, r) for r in readings), key=lambda a: a["share"], reverse=True)
+    best = tries[0]
+    if len(tries) > 1:
+        seen = [[t.get("s") == "agreed" for t in ln["tokens"]] for ln in tries[1]["lines"]]
+        for d in best["diffs"]:
+            if d["at"] and all(seen[li][ti] for li, ti in d["at"]):
+                d["backed"] = True
+                for li, ti in d["at"]:
+                    best["lines"][li]["tokens"][ti]["s"] = "agreed"
+        best["diffs"] = [d for d in best["diffs"] if not d.get("backed")]
+        words = [t for ln in best["lines"] for t in ln["tokens"] if "t" in t and key(t["t"])]
+        agreed = sum(t.get("s") == "agreed" for t in words)
+        best["share"] = round(2 * agreed / max(1, len(words) + best["second_words"]), 4)
+    return best
+
+
+def long_gap(d: dict) -> bool:
+    """Whole phrases that only one side has. Noise from a checker that lost a line is not one."""
+    if d["kind"] == "missing":
+        words = [key(w) for w in d["second"]]
+        return sum(len(w) > 1 and known(w) for w in words) >= max(3, 0.6 * len(words))
+    return d["kind"] in ("unsupported", "garbled") and len(d["first"]) >= 8
+
+
 def settle(book: Book, ctx: Context) -> None:
     pages = [p["n"] for p in in_scope(book) if p["kind"] not in NOT_READ]
     kinds = {p["n"]: p["kind"] for p in book.pages}
@@ -49,19 +75,25 @@ def settle(book: Book, ctx: Context) -> None:
     def line_up(n: int) -> tuple[int, dict]:
         first, second = book.reading("first", n), book.reading("second", n)
         assert first and second
-        best = align(first["text"], second)
+        readings = [x for x in (second, book.reading("third", n)) if x]
+        best = compare(first["text"], readings)
         best["reader"] = first["model"] or first["engine"]
-        long_gap = any(d["kind"] in ("missing", "unsupported", "garbled") for d in best["diffs"])
-        hard = kinds[n] in ("text", "index") and best["second_words"] > 30 and (best["share"] < HARD_SHARE or long_gap)
+        hard = (
+            kinds[n] in ("text", "index")
+            and best["second_words"] > 30
+            and (best["share"] < HARD_SHARE or any(long_gap(d) for d in best["diffs"]))
+        )
         if hard and first["engine"] == "claude" and first["model"] != claude.SONNET and not off:
             k = digest("careful", first["key"])
             again = book.reading("careful", n)
+            if (not again or again.get("key") != k) and ctx.free:
+                return n, best
             if not again or again.get("key") != k:
                 r = claude.read_page(ctx, book.image(n), n, old=old, careful=True)
                 again = {"engine": "claude", "model": r.model, "text": r.text if r.whole else "", "key": k}
                 book.save_reading("careful", n, again)
             if again["text"]:
-                other = align(again["text"], second)
+                other = compare(again["text"], readings)
                 if other["share"] >= best["share"] - 0.01:
                     best = {**other, "reader": again["model"]}
         return n, best
@@ -98,7 +130,7 @@ def settle(book: Book, ctx: Context) -> None:
         if d["id"] in saved:
             d.update(answer=saved[d["id"]]["answer"], text=saved[d["id"]]["text"])
             return
-        if off or not d["strip"]:
+        if off or ctx.free or not d["strip"]:
             d.update(answer="none", text="")
             return
         ctx.check_cancelled()
@@ -128,6 +160,8 @@ def settle(book: Book, ctx: Context) -> None:
             for i, f in enumerate(cf.as_completed(futures)):
                 n, _, d = futures[f]
                 f.result()
+                if ctx.free and d["id"] not in saved:  # not asked yet: a later run may still pay to ask
+                    continue
                 finished[n].append({k: d[k] for k in ("id", "answer", "text")})
                 if d["id"] not in saved or len(finished[n]) == need[n]:
                     keep = {x["id"]: x for x in book.read_json("decisions", f"{n:04d}.json", default=[]) + finished[n]}
@@ -157,6 +191,9 @@ def settle(book: Book, ctx: Context) -> None:
         )
 
 
+SLIPS = {frozenset(x) for x in ("hk", "bk", "bh", "jt", "fj", "il")}  # what the checker mistakes for what in old italics
+
+
 def rule(d: dict, vocab: collections.Counter, old: bool) -> str:
     """How a difference is handled before anyone is asked: 'format', 'marker', 'speck', 'rule', 'ask' or 'review'."""
     if d["kind"] in ("format", "marker", "speck"):
@@ -164,6 +201,15 @@ def rule(d: dict, vocab: collections.Counter, old: bool) -> str:
     if d["kind"] == "garbled":
         return "review"
     a, b = [key(w) for w in d["first"]], [key(w) for w in d["second"]]
+    if old and len(a) == len(b) == 1 and len(a[0]) == len(b[0]) > 2:
+        # a real word against a string that is no word, one known slip of the eye apart
+        real, other = (known(x) or vocab[x] > 1 for x in (a[0], b[0]))
+        apart = {frozenset(x) for x in zip(a[0], b[0], strict=True) if x[0] != x[1]}
+        if real != other and apart == {frozenset("fs")}:
+            d["answer"], d["text"] = ("first" if real else "second"), ""
+            return "rule"
+        if real and not other and len(apart) == 1 and apart <= SLIPS:
+            return "rule"
     if len(a) == len(b) == 1 and a[0].isalpha() and vocab[a[0]] >= 2 and not vocab[b[0]] and len(a[0]) > 2:
         swapped = old and a[0].replace("f", "s") == b[0].replace("f", "s")  # f for a long s: always look
         plausible_misprint = (
@@ -241,6 +287,8 @@ def audit(book: Book, ctx: Context, aligned: dict[int, dict], off: bool) -> None
         n, ln = job
         text = plain(ln["tokens"])
         ident = digest(n, text, ln["box"])
+        if ident not in saved and ctx.free:
+            return None
         if ident not in saved:
             saved[ident] = {
                 "id": ident,
@@ -255,7 +303,7 @@ def audit(book: Book, ctx: Context, aligned: dict[int, dict], off: bool) -> None
             [key(w) for w in plain(parse_line(out["again"])).split() if key(w)],
         )
         same = letters(mine) == letters(again) or letters(mine) in letters(again)
-        if not same and "answer" not in out and out["again"]:
+        if not same and "answer" not in out and out["again"] and not ctx.free:
             a, b = text, plain(parse_line(out["again"]))
             choice, said = claude.settle(ctx, strip(book, n, ln["box"]), f"[[{a}]]", f"[[{b}]]", n)
             out["answer"], out["said"] = choice, said
@@ -264,7 +312,7 @@ def audit(book: Book, ctx: Context, aligned: dict[int, dict], off: bool) -> None
         return out
 
     with cf.ThreadPoolExecutor(8) as pool:
-        rows = list(pool.map(one, lines))
+        rows = [r for r in pool.map(one, lines) if r]
     book.write_json(rows, "decisions", "audit.json")
     ctx.progress("audit", len(rows), max(1, len(rows)))
 

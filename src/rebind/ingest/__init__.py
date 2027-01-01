@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import collections
+import concurrent.futures as cf
 import io
 import json
 import re
@@ -9,7 +11,7 @@ import shutil
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ..book import Book, digest
+from ..book import Book, digest, write_atomic
 from ..context import Context
 from ..errors import FileUnreadable, SourceNotSupported, TooLarge
 from . import archive, iiif, images
@@ -95,17 +97,44 @@ def collect(book: Book, ctx: Context, fetch: Fetcher | None = None) -> None:
     fetch = fetch or Fetcher()
     shutil.rmtree(book.path("pages"), ignore_errors=True)
     pages: list[dict] = []
+    with cf.ThreadPoolExecutor(6) as pool:
+        waiting: collections.deque[cf.Future] = collections.deque()
 
-    def add(source, **extra) -> None:
-        ctx.check_cancelled()
-        n = len(pages) + 1
-        for i, size in enumerate(images.save_page(source, book.image(n))):
-            if i:
-                book.image(n).with_name(f"{n:04d}-{i:04d}.jpg").replace(book.image(n + i))
-            pages.append({"n": n + i, "width": size[0], "height": size[1], **extra})
-        if len(pages) > MAX_PAGES:
-            raise TooLarge(f"The book has more than {MAX_PAGES} pages.")
+        def add(source, **extra) -> None:
+            """Number a page image now and convert it on another thread."""
+            ctx.check_cancelled()
+            n, count = len(pages) + 1, images.frames(source)
+            for i in range(count):
+                pages.append({"n": n + i, "width": 0, "height": 0, **extra})
+            if len(pages) > MAX_PAGES:
+                raise TooLarge(f"The book has more than {MAX_PAGES} pages.")
+            waiting.append(pool.submit(convert, book, source, n, pages[n - 1 : n - 1 + count]))
+            while len(waiting) > 12 or waiting and waiting[0].done():
+                waiting.popleft().result()
 
+        gather(book, ctx, fetch, add, pages)
+        for job in waiting:
+            job.result()
+        if src["type"] == "archive":
+            archive_text(book, ctx, fetch, src["ref"], pages)
+    if not pages:
+        raise FileUnreadable("No page images were found.")
+    book.save_pages(pages)
+    book.save()
+    ctx.progress("collect", len(pages), len(pages))
+    book.mark("collect", key, pages=len(pages))
+
+
+def convert(book: Book, source, n: int, entries: list[dict]) -> None:
+    for i, size in enumerate(images.save_page(source, book.image(n))):
+        if i:
+            book.image(n).with_name(f"{n:04d}-{i:04d}.jpg").replace(book.image(n + i))
+        entries[i].update(width=size[0], height=size[1])
+
+
+def gather(book: Book, ctx: Context, fetch: Fetcher, add, pages: list[dict]) -> None:
+    """Hand every page image of the source to add(), in order."""
+    src = book.config["source"]
     kind, ref = src["type"], src["ref"]
     if kind == "archive":
         _archive(book, ctx, fetch, ref, add, pages)
@@ -125,7 +154,11 @@ def collect(book: Book, ctx: Context, fetch: Fetcher | None = None) -> None:
         if len(m["pages"]) > MAX_PAGES:
             raise TooLarge(f"The book has more than {MAX_PAGES} pages.")
         for i, p in enumerate(m["pages"]):
-            add(io.BytesIO(iiif.page_image(fetch, p)), library_label=p["label"])
+            kept = book.path("source", "iiif", f"{i + 1:04d}")  # fetched once, however often the book is started again
+            if not kept.exists():
+                ctx.check_cancelled()
+                write_atomic(kept, iiif.page_image(fetch, p))
+            add(kept, library_label=p["label"])
             ctx.progress("collect", i + 1, len(m["pages"]))
     else:
         path = Path(ref)
@@ -142,11 +175,6 @@ def collect(book: Book, ctx: Context, fetch: Fetcher | None = None) -> None:
                     else "That link is not a PDF."
                 )
         _local(book, ctx, path, add, pages)
-    if not pages:
-        raise FileUnreadable("No page images were found.")
-    book.save_pages(pages)
-    book.save()
-    book.mark("collect", key, pages=len(pages))
 
 
 def _local(book: Book, ctx: Context, path: Path, add, pages: list[dict]) -> None:
@@ -193,7 +221,7 @@ def _pdf(book: Book, ctx: Context, path: Path, add, pages: list[dict]) -> None:
 
 def _archive(book: Book, ctx: Context, fetch: Fetcher, ident: str, add, pages: list[dict]) -> None:
     meta = archive.item(fetch, ident)
-    book.write_json({"metadata": meta["metadata"]}, "source", "metadata.json")
+    book.write_json({"metadata": meta["metadata"], "files": [f["name"] for f in meta["files"]]}, "source", "metadata.json")
     src = book.config["source"]
     src["url"], src["rights"] = f"https://archive.org/details/{ident}", archive.first(meta["metadata"].get("licenseurl"))
     set_details(book, archive.details(meta), "catalogue")
@@ -224,7 +252,12 @@ def _archive(book: Book, ctx: Context, fetch: Fetcher, ident: str, add, pages: l
             if i not in skip:
                 add(get(), name=Path(fname).name, **({"printed": numbers[i]} if i in numbers else {}))
                 ctx.progress("collect", len(pages), len(pages) + 1)
-    # the Archive's own text is a good second reading when ABBYY made it, and a poor one otherwise
+
+
+def archive_text(book: Book, ctx: Context, fetch: Fetcher, ident: str, pages: list[dict]) -> None:
+    """The Archive's own text is a good second reading when ABBYY made it, and a poor one otherwise."""
+    meta = book.read_json("source", "metadata.json")
+    files = set(meta["files"])
     if "abbyy" in archive.first(meta["metadata"].get("ocr")).lower() and f"{ident}_djvu.xml" in files:
         xml = fetch.download(archive.file_url(ident, f"{ident}_djvu.xml"), book.path("source", "text.xml"), max_bytes=256 << 20)
         theirs = archive.text_with_boxes(xml)

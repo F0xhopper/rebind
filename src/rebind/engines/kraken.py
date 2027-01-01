@@ -36,30 +36,25 @@ def ready(model: str) -> str | None:
 def parse_alto(path: Path) -> list[dict]:
     lines = []
     for ln in etree.parse(str(path), etree.XMLParser(resolve_entities=False, no_network=True)).iter("{*}TextLine"):
-        words = []
+        words, boxes = [], []
         for s in ln.iter("{*}String"):
             text = (s.get("CONTENT") or "").strip()
             if text:
                 x, y = float(s.get("HPOS") or 0), float(s.get("VPOS") or 0)
-                words.append(
-                    {
-                        "text": text,
-                        "box": [
-                            round(x),
-                            round(y),
-                            round(x + float(s.get("WIDTH") or 0)),
-                            round(y + float(s.get("HEIGHT") or 0)),
-                        ],
-                        "conf": round(float(s.get("WC") or 0), 3),
-                    }
-                )
+                box = [round(x), round(y), round(x + float(s.get("WIDTH") or 0)), round(y + float(s.get("HEIGHT") or 0))]
+                boxes.append(box)
+                words.append({"text": text, "box": box, "conf": round(float(s.get("WC") or 0), 3)})
         if words:
-            b = [w["box"] for w in words]
             lines.append(
                 {
                     "id": f"l{len(lines):03d}",
                     "words": words,
-                    "box": [min(x[0] for x in b), min(x[1] for x in b), max(x[2] for x in b), max(x[3] for x in b)],
+                    "box": [
+                        min(x[0] for x in boxes),
+                        min(x[1] for x in boxes),
+                        max(x[2] for x in boxes),
+                        max(x[3] for x in boxes),
+                    ],
                 }
             )
     return lines
@@ -73,7 +68,8 @@ def read_pages(pages: list[tuple[int, Path]], model: str, save: Callable[[int, d
     exe = program()
     assert exe
     workers = min(4, max(1, (os.cpu_count() or 4) // 3), len(pages))
-    env = {**os.environ, "OMP_NUM_THREADS": str(max(1, (os.cpu_count() or 4) // workers))}
+    threads = max(1, (os.cpu_count() or 4) // workers)
+    env = {**os.environ, "OMP_NUM_THREADS": str(threads)}
     with tempfile.TemporaryDirectory(prefix="rebind-kraken-") as tmp:
         procs, left = [], dict(pages)
         try:
@@ -84,7 +80,20 @@ def read_pages(pages: list[tuple[int, Path]], model: str, save: Callable[[int, d
                 procs.append(
                     (
                         subprocess.Popen(
-                            [exe, "-a", *args, "segment", "-bl", "ocr", "-m", str(MODELS / model)],
+                            [
+                                exe,
+                                "--threads",
+                                str(threads),
+                                "-a",
+                                *args,
+                                "segment",
+                                "-bl",
+                                "ocr",
+                                "-m",
+                                str(MODELS / model),
+                                "-B",
+                                "16",
+                            ],
                             stdout=log,
                             stderr=log,
                             env=env,

@@ -19,6 +19,7 @@ LABELS = {
     "verse",
     "epigraph",
     "attribution",
+    "ending",
     "caption",
     "ornament",
     "printer_line",
@@ -88,9 +89,11 @@ def load(book: Book) -> list[Correction]:
             page = int(cells[0]) if cells[0] not in ("-", "") else None
         except ValueError as e:
             raise RebindError(f"corrections.tsv, line {i + 1}: the page or box is not a number.") from e
-        out.append(
-            Correction(page, box, cells[2], "" if cells[3] == "-" else cells[3], "" if cells[4] == "-" else cells[4], cells[5])
-        )
+        c = Correction(page, box, cells[2], "" if cells[3] == "-" else cells[3], "" if cells[4] == "-" else cells[4], cells[5])
+        try:
+            out.append(check(c, 10**6))
+        except RebindError as e:
+            raise RebindError(f"corrections.tsv, line {i + 1}: {e.message}") from e
     return out
 
 

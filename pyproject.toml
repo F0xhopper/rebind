@@ -21,9 +21,10 @@ dependencies = [
 
 [project.optional-dependencies]
 kraken = ["kraken>=7.3"]
+mac = ["pyobjc-framework-vision>=13 ; sys_platform == 'darwin'"]
 
 [dependency-groups]
-dev = ["pytest>=9", "pytest-xdist>=3.8", "ruff>=0.17", "ty>=1.5"]
+dev = ["pytest>=9", "pytest-xdist>=3.8", "ruff>=0.17", "ty>=1.5", "lxml-stubs"]
 
 [project.scripts]
 rebind = "rebind.cli:main"

@@ -158,9 +158,9 @@ class Writer:
         self.add(f"img-{where}-{k:03d}", name, "image/jpeg", buf.getvalue())
         self.figures += 1
         caption = b.get("caption", "")
-        alt = (f"Table: {b['alt']}" if b.get("table") else f"Plate: {caption}" if caption else "Plate without a printed caption")[
-            :400
-        ]
+        alt = (
+            f"Table: {b['alt']}" if b.get("table") else f"Plate: {caption}" if caption else "Picture without a printed caption"
+        )[:400]
         self.described += bool(b.get("table") or caption)
         return (
             f'<figure><img src="{name}" alt="{esc(alt)}"/>'
@@ -199,7 +199,7 @@ class Writer:
                 out.append(
                     f"<blockquote{' class=' + chr(34) + 'epigraph' + chr(34) if kind == 'epigraph' else ''}><p>{self.tokens(b['tokens'], where)}</p></blockquote>"
                 )
-            elif kind in ("attribution", "caption", "margin", "entry"):
+            elif kind in ("attribution", "caption", "margin", "entry", "ending"):
                 out.append(f'<p class="{kind}">{self.tokens(b["tokens"], where)}</p>')
             else:
                 after = k == 0 or s["blocks"][k - 1]["type"] in ("heading", "verse", "quote")

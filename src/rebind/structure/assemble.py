@@ -3,24 +3,22 @@
 from __future__ import annotations
 
 import collections
-import functools
 import hashlib
 import re
-from pathlib import Path
 
 from rapidfuzz import fuzz
 
 from .. import corrections
 from ..book import Book
 from ..read import in_scope
-from ..text import EDGE, is_number, key, letters
+from ..text import EDGE, is_number, key, known, letters
 from .label import HEADING, REMOVED, starts_note
 from .measure import Line, load
 from .typography import capital, clean, title_case, typeset
 
 TERMINAL = re.compile(r"[.!?:][\"'”’)\]]*$")
 HEADS = {"chapter_heading": 1, "section_heading": 2, "sub_heading": 3}
-APART = {"quote", "verse", "epigraph", "attribution", "caption", "table", "margin"}
+APART = {"quote", "verse", "epigraph", "attribution", "ending", "caption", "table", "margin"}
 TYPES = (
     ("preface", r"preface"),
     ("foreword", r"foreword"),
@@ -36,50 +34,6 @@ TYPES = (
 )
 
 
-@functools.cache
-def word_list() -> frozenset[str]:
-    p = Path("/usr/share/dict/words")
-    return frozenset(p.read_text(encoding="utf-8", errors="replace").lower().split()) if p.exists() else frozenset()
-
-
-def known(word: str) -> bool:
-    words = word_list()
-    if word in words:
-        return True
-    return any(
-        word.endswith(a) and word[: -len(a)] + b in words
-        for a, b in (
-            ("s", ""),
-            ("es", ""),
-            ("ies", "y"),
-            ("ied", "y"),
-            ("men", "man"),
-            ("ed", ""),
-            ("ed", "e"),
-            ("ing", ""),
-            ("ing", "e"),
-            ("ly", ""),
-            ("ise", "ize"),
-            ("ised", "ize"),
-            ("ising", "ize"),
-            ("isation", "ization"),
-            ("isations", "ization"),
-            ("our", "or"),
-            ("oured", "or"),
-            ("d", ""),
-            ("er", ""),
-            ("est", ""),
-            ("ness", ""),
-            ("able", ""),
-            ("able", "e"),
-            ("ally", "al"),
-            ("lled", "l"),
-            ("lling", "l"),
-        )
-        if len(word) > len(a) + 2
-    )
-
-
 class Assembler:
     def __init__(self, book: Book):
         self.book = book
@@ -92,6 +46,7 @@ class Assembler:
         self.removed: list[dict] = []
         self.sections: list[dict] = []
         self.human: set[str] = set()
+        self.result: dict = {}
         self.printed = {int(k): v for k, v in (book.read_json("labels", "printed.json", default={})).items()}
         self.pages: dict[int, list[Line]] = {}
         self.texts: dict[int, dict] = {}
@@ -132,13 +87,13 @@ class Assembler:
                         x[k] for k in ("label", "why", "size", "indent", "short", "gap")
                     )
         for c in self.fixes:
-            lines = self.pages.get(c.page or 0, [])
+            lines, place, page = self.pages.get(c.page or 0, []), c.box or [0, 0, 0, 0], c.page or 0
             if c.action == "text":
                 hit = [
                     (ln, t)
                     for ln in lines
                     for t in ln.tokens
-                    if "t" in t and t.get("box") and corrections.overlap(t["box"], c.box) > 0.5
+                    if "t" in t and t.get("box") and corrections.overlap(t["box"], place) > 0.5
                 ]
                 same = [x for x in hit if key(x[1]["t"]) in {key(w) for w in c.was.split()}]
                 hit = same or hit
@@ -149,7 +104,7 @@ class Assembler:
                     continue
                 if not hit:
                     self.issue(
-                        "correction_lost", c.page, c.box, f"The correction '{c.was}' to '{c.now}' no longer finds its place.", 3
+                        "correction_lost", page, c.box, f"The correction '{c.was}' to '{c.now}' no longer finds its place.", 3
                     )
                     continue
                 hit[0][1].update(t=c.now, s="human")
@@ -160,7 +115,7 @@ class Assembler:
                     ln.tokens = [t for t in ln.tokens if "ref" in t or t["t"]]
             elif c.action == "label":
                 for ln in lines:
-                    if corrections.overlap(ln.box, c.box) > 0.5:
+                    if corrections.overlap(ln.box, place) > 0.5:
                         ln.label, ln.why = ("running_head" if c.now == "remove" else c.now), "a person"
             elif c.action == "metadata" and c.was in self.details:
                 self.details[c.was] = c.now
@@ -208,7 +163,11 @@ class Assembler:
             (
                 c.now
                 for c in self.fixes
-                if c.action == "hyphen" and c.page == page and a.get("box") and corrections.overlap(a["box"], c.box) > 0.5
+                if c.action == "hyphen"
+                and c.page == page
+                and a.get("box")
+                and c.box
+                and corrections.overlap(a["box"], c.box) > 0.5
             ),
             None,
         )
@@ -299,6 +258,8 @@ class Assembler:
             if kind == "text" and not live and len(lines) > 2:
                 self.issue("empty_page", n, None, "Every line of this page was taken for a running head or a number.", 2)
             body_seen = 0
+            drawn = [list(b) for b in (self.book.read_json("labels", f"{n:04d}.json", default={}) or {}).get("pictures", [])]
+            under: dict | None = None  # a picture whose caption may come next
             table: list[Line] = []
             for ln in [*live, None]:
                 if table and (ln is None or ln.label != "table"):
@@ -327,6 +288,16 @@ class Assembler:
                     table, para = [], None
                 if ln is None:
                     break
+                for box in [b for b in drawn if b[3] <= ln.box[3] and not ln.guessed and (b[0] < ln.box[2] and ln.box[0] < b[2])]:
+                    drawn.remove(box)
+                    under = {"type": "figure", "page": n, "box": box, "caption": "", "alt": "", "end": box[3]}
+                    self.figure(under)
+                if under and ln.label == "caption" and ln.box[1] - under["end"] < 4 * (ln.box[3] - ln.box[1]):
+                    under["caption"] = f"{under['caption']} {ln.text}".strip()
+                    under["end"] = ln.box[3]
+                    continue
+                if ln.label != "caption":
+                    under = None
                 if ln.why.startswith("unsure"):
                     self.issue(
                         "label",
@@ -404,8 +375,14 @@ class Assembler:
                 pending_page = None
                 body_seen += 1
                 before = ln
+            for box in drawn:
+                self.figure({"type": "figure", "page": n, "box": box, "caption": "", "alt": ""})
         self.finish()
-        out = {"details": self.details, "sections": self.sections, "printed": {str(k): v for k, v in self.printed.items()}}
+        out = self.result = {
+            "details": self.details,
+            "sections": self.sections,
+            "printed": {str(k): v for k, v in self.printed.items()},
+        }
         self.check()
         return out
 
@@ -423,7 +400,7 @@ class Assembler:
             return False
         if label == "verse":
             return not top and ln.gap > 1.45
-        if label in ("epigraph", "attribution", "caption"):
+        if label in ("epigraph", "attribution", "ending", "caption"):
             return False
         last = next((t["t"] for t in reversed(para["tokens"]) if "t" in t), "")
         if last.endswith("-") and not last.endswith("--") and not last.endswith("—"):
@@ -676,6 +653,5 @@ class Assembler:
 
 def assemble(book: Book) -> Assembler:
     a = Assembler(book)
-    a.result = a.build()
-    book.write_json(a.result, "book.json")
+    book.write_json(a.build(), "book.json")
     return a

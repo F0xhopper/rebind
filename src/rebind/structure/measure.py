@@ -25,6 +25,7 @@ class Line:
     label: str = "body"
     why: str = ""
     text: str = field(default="")
+    col: int = 0  # 1 and 2 are the left and right columns; 0 runs across the page
 
     @property
     def centred(self) -> bool:
@@ -82,6 +83,33 @@ def book_shape(pages: dict[int, list[Line]]) -> Shape:
     return Shape(statistics.median(letters or [20.0]), statistics.median(steps or [60.0]), statistics.median(widths or [1000.0]))
 
 
+def find_gutter(second: dict, width: int) -> float | None:
+    """The empty strip between two columns of text, if the page has one. Words of a single column cross every strip."""
+    words = [w["box"] for ln in second["lines"] for w in ln["words"] if len(w["text"]) > 1]
+    if len(words) < 120:
+        return None
+    best = None
+    for k in range(38, 63):
+        x = k / 100 * width
+        crossed = sum(b[0] < x < b[2] for b in words)
+        sides = min(sum(b[2] <= x for b in words), sum(b[0] >= x for b in words))
+        if sides > 0.15 * len(words) and crossed < 0.015 * len(words) and (best is None or crossed < best[0]):
+            best = (crossed, x)
+    if not best:
+        return None
+    near = [b for b in words if not b[0] < best[1] < b[2]]
+    left = [b[2] for b in near if b[2] <= best[1]]
+    right = [b[0] for b in near if b[0] >= best[1]]
+    return (sorted(left)[int(0.98 * len(left))] + sorted(right)[int(0.02 * len(right))]) / 2
+
+
+def set_columns(lines: list[Line], gutter: float | None) -> None:
+    for ln in lines:
+        if gutter is not None and not ln.margin:
+            slack = 0.3 * (ln.box[3] - ln.box[1])
+            ln.col = 1 if ln.box[2] <= gutter + slack else 2 if ln.box[0] >= gutter - slack else 0
+
+
 def slope(points: list[tuple[float, float]]) -> float:
     """How far an edge leans, as the middle of the slopes between far-apart lines. A few indented lines do not move it."""
     pts = points[:: max(1, len(points) // 40)]
@@ -91,7 +119,26 @@ def slope(points: list[tuple[float, float]]) -> float:
 
 
 def fill(lines: list[Line], shape: Shape, height: int) -> None:
-    """Indent, shortness, gap and size of every line of a page."""
+    """Indent, shortness, gap and size of every line of a page, each column measured by itself."""
+    if any(ln.col for ln in lines):
+        for col in (1, 2):
+            fill_column([ln for ln in lines if ln.col == col], shape, height)
+        across = [ln for ln in lines if not ln.col]
+        sides = [ln.box for ln in lines if not ln.guessed] or [[0, 0, 0, 0]]
+        left, right = min(b[0] for b in sides), max(b[2] for b in sides)
+        whole = Shape(shape.letter, shape.step, max(1.0, right - left))
+        fill_column(across, whole, height, (left, right))
+        above = None  # space above is measured down the page, whichever column the line is in
+        for ln in lines:
+            over = [x for x in lines if x is not ln and not x.guessed and x.box[3] < ln.box[3] - 0.5 * shape.step]
+            over = [x for x in over if not ln.col or x.col in (0, ln.col)]
+            above = max(over, key=lambda x: x.box[3], default=None)
+            ln.gap = round((ln.box[3] - above.box[3]) / shape.step, 2) if above and not ln.guessed else 1.0
+    else:
+        fill_column(lines, shape, height)
+
+
+def fill_column(lines: list[Line], shape: Shape, height: int, edges: tuple[float, float] | None = None) -> None:
     em = 2 * shape.letter
     wide = [ln for ln in lines if not ln.guessed and not ln.margin and ln.box[2] - ln.box[0] > 0.72 * shape.width] or [
         ln for ln in lines if not ln.guessed
@@ -103,6 +150,8 @@ def fill(lines: list[Line], shape: Shape, height: int) -> None:
     if right - left < 0.8 * shape.width:  # a page of short lines: trust the usual width, centred on what is there
         mid = (left + right) / 2 if lefts else 0
         left, right = mid - shape.width / 2, mid + shape.width / 2
+    if edges:
+        left, right, lean = *edges, 0.0
     above = None
     for ln in lines:
         x0, x1 = ln.box[0] - lean * ln.box[1], ln.box[2] - lean * ln.box[1]
@@ -125,15 +174,3 @@ def edge(xs: list[float], em: float) -> float:
         if len(here) >= need:
             return statistics.median(here)
     return statistics.median(xs)
-
-
-def two_columns(second: dict, width: int) -> bool:
-    """Whether most of a page's lines sit side by side in two halves."""
-    rows = [ln["box"] for ln in second["lines"] if len(ln["words"]) >= 3]
-    if len(rows) < 30:
-        return False
-    lo, hi = min(b[0] for b in rows), max(b[2] for b in rows)
-    mid, slack = (lo + hi) / 2, 0.03 * width
-    left = [b for b in rows if b[2] < mid + slack]
-    right = [b for b in rows if b[0] > mid - slack]
-    return len(left) > 0.3 * len(rows) and len(right) > 0.3 * len(rows) and len(left) + len(right) > 0.85 * len(rows)

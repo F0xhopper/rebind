@@ -11,12 +11,12 @@ from rapidfuzz import fuzz
 from ..book import Book, digest
 from ..context import Context
 from ..engines import claude
-from ..errors import SourceNotSupported
 from ..read import NOT_READ, in_scope, is_old, offline
 from ..text import EDGE, is_number, key, letters, roman_value
-from .measure import Line, book_shape, fill, load, two_columns
+from . import pictures
+from .measure import Line, book_shape, fill, find_gutter, load, set_columns
 
-VERSION = 4
+VERSION = 5
 MODEL_LABELS = [
     "body",
     "chapter_heading",
@@ -33,6 +33,7 @@ MODEL_LABELS = [
     "running_head",
     "page_number",
     "signature_mark",
+    "catchword",
     "footnote",
 ]
 REMOVED = {"running_head", "page_number", "signature_mark", "catchword", "ornament", "printer_line"}
@@ -49,9 +50,11 @@ def label(book: Book, ctx: Context) -> None:
     texts = {n: book.read_json("text", f"{n:04d}.json") for n in scope}
     pages = {n: load(t) for n, t in texts.items()}
     running = [n for n, p in scope.items() if p["kind"] == "text"]
-    twos = [n for n in running if two_columns(book.reading("second", n) or {"lines": []}, scope[n]["width"])]
-    if len(twos) > 4 and len(twos) > 0.4 * len(running):
-        raise SourceNotSupported("This book is printed in two columns, which Rebind cannot put back together yet.")
+    gutters = {n: find_gutter(best_boxes(book, n), scope[n]["width"]) for n in running}
+    if sum(g is not None for g in gutters.values()) < 0.3 * len(running):  # one odd page does not make a book in columns
+        gutters = dict.fromkeys(running)
+    for n in running:
+        set_columns(pages[n], gutters[n])
     shape = book_shape({n: pages[n] for n in running} or pages)
     for n, lines in pages.items():
         fill(lines, shape, scope[n]["height"])
@@ -64,6 +67,8 @@ def label(book: Book, ctx: Context) -> None:
                 ln.label, ln.why = scope[n]["kind"], "the page is one"
     heads_and_numbers(pages, letters([book.details["title"]]))
     foot_marks(pages, is_old(book))
+    if is_old(book):
+        catchwords(pages)
     footnotes({n: pages[n] for n in running})
     tables({n: pages[n] for n in running})
     printed = printed_numbers(pages, [p["n"] for p in in_scope(book)])
@@ -88,9 +93,19 @@ def label(book: Book, ctx: Context) -> None:
             }
             for ln in lines
         ]
-        book.write_json({"n": n, "printed": printed.get(n, ""), "lines": rows}, "labels", f"{n:04d}.json")
+        found = pictures.find(book.image(n), lines, shape.step, gutters[n]) if scope[n]["kind"] == "text" else []
+        book.write_json(
+            {"n": n, "printed": printed.get(n, ""), "lines": rows, "gutter": gutters.get(n), "pictures": found},
+            "labels",
+            f"{n:04d}.json",
+        )
     book.write_json({str(k): v for k, v in printed.items()}, "labels", "printed.json")
     ctx.progress("label", len(pages), len(pages))
+
+
+def best_boxes(book: Book, n: int) -> dict:
+    """The checking engine's reading that this page's boxes came from."""
+    return book.reading("third", n) or book.reading("second", n) or {"lines": []}
 
 
 def skeleton(ln: Line) -> str:
@@ -164,6 +179,20 @@ def foot_marks(pages: dict[int, list[Line]], old: bool) -> None:
                 last.label, last.why = "catchword", "repeats the first word of the next page"
 
 
+def catchwords(pages: dict[int, list[Line]]) -> None:
+    """The next page's first word, set alone at the right of the foot: under the text, under the notes, or both."""
+    order = sorted(pages)
+    for n, after in zip(order, order[1:], strict=False):
+        starts = [letters([ln.text]) for ln in pages[after] if ln.label == "body"]
+        for ln in pages[n]:
+            said = letters([ln.text])
+            if ln.label == "body" and ln.indent > 10 and ln.short < 1.5 and len(ln.text.split()) <= 3 and len(said) > 1:
+                if any(x.startswith(said) for x in starts):
+                    ln.label, ln.why = "catchword", "repeats the first word of the next page"
+
+
+ENDING = ("finis", "theend", "theendofthebook", "finisoperis")
+
 NOTE_START = re.compile(r"^(\d{1,3}|[*†‡§‖¶]{1,3}|\([a-z0-9]{1,2}\)|[a-z]\))$")
 
 
@@ -209,14 +238,14 @@ def footnotes(pages: dict[int, list[Line]]) -> None:
 def tables(pages: dict[int, list[Line]]) -> None:
     """Rows with wide gaps between words, one under another. Shown as a picture rather than squeezed into prose."""
     for lines in pages.values():
-        row = []
+        row: list[Line] = []
         for ln in [*lines, None]:
             wide = False
             if ln and ln.label == "body" and not ln.guessed:
                 boxes = [t["box"] for t in ln.tokens if t.get("box")]
                 tall = max(1, ln.box[3] - ln.box[1])
                 wide = sum(b[0] - a[2] > 1.8 * tall for a, b in zip(boxes, boxes[1:], strict=False)) >= 1
-            if wide:
+            if ln and wide:
                 row.append(ln)
                 continue
             if len(row) >= 4:
@@ -300,7 +329,9 @@ def open_lines(pages: dict[int, list[Line]]) -> list[Line]:
             odd = odd or (ln.indent > 0.8 and ln.short > 2.5 and i + 1 < len(live) and live[i + 1].indent > 0.8)
             odd = odd or (ln.indent > 0.8 and i > 0 and live[i - 1].indent > 0.8 and live[i - 1].short > 2.5 and ln.short > 2.5)
             odd = odd or all(t.get("i") for t in ln.tokens if "t" in t) and ln.short > 2
-            if odd:
+            if letters([ln.text]) in ENDING:
+                ln.label, ln.why = "ending", "says so"
+            elif odd:
                 out.append(ln)
     return out
 
@@ -325,7 +356,7 @@ body: ordinary running text, including a paragraph that is merely indented or th
 quote: a passage of prose set apart from the text; verse: a line of poetry; epigraph: a motto under a title
 attribution: the name or source under a quotation, letter or preface; caption: words belonging to a picture
 ornament: a printer's decoration; printer_line: the printer's name and address, as on the back of a title page; running_head: the title repeated at the top of a page; page_number; signature_mark: a \
-printer's letter or number at the foot; footnote: part of a note at the foot of the page
+printer's letter or number at the foot; catchword: in old books, the first word of the next page, alone at the right of the foot; footnote: part of a note at the foot of the page
 unknown: you cannot tell. Use it rather than guess.
 
 For each line you get: its id, page image, position down the page (0 top, 1 foot), space above in line steps (1 is normal), indent and \
@@ -385,7 +416,10 @@ def ask_model(
         prompt = PROMPT.format(lines="\n".join(rows), **about)
         k = digest(VERSION, prompt, claude.SONNET)
         saved = book.read_json("decisions", "labels.json", default={})
-        if k not in saved:
+        if ctx.free and k not in saved:  # what was said before about the same lines still holds
+            before = {ident: lab for old in saved.values() for ident, lab in old.items()}
+            got = {ident: before.get(ident, "unknown") for ident in ids}
+        elif k not in saved:
             got = claude.label(ctx, prompt, list(ids), MODEL_LABELS)
             if not got:
                 got = claude.label(ctx, prompt, list(ids), MODEL_LABELS)

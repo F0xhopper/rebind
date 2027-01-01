@@ -25,7 +25,7 @@ from .. import __version__, corrections, library, settings
 from ..book import Book
 from ..build import export
 from ..cover import draw
-from ..engines import claude, kraken, local
+from ..engines import apple, claude, kraken, local
 from ..errors import RebindError, TooLarge
 from ..jobs.db import Once
 from ..jobs.queue import Queue, WrongState, state_of
@@ -68,8 +68,22 @@ class Source(Strict):
     path: str | None = None
 
 
+class Run(Strict):
+    cap_usd: float = Field(gt=0, le=1000, description="The most this book may ever cost, including what has been spent.")
+    quality: Literal["standard", "careful", "offline"] = "standard"
+    checker: Literal["auto", "local", "kraken"] = "auto"
+    free: bool = Field(
+        False, description="Spend nothing more: finish with what has been read, and leave the open doubts in the review."
+    )
+    accept_details: bool = Field(False, description="Take the title and author from the title page without asking first.")
+
+
 class NewBook(Strict):
     source: Source
+    run: Run | None = Field(
+        None,
+        description="Go straight on to a finished book, with the title and author from the title page. Leave out to look first.",
+    )
 
 
 class Details(Strict):
@@ -99,13 +113,6 @@ class Editorial(Strict):
 class Change(Strict):
     details: Details | None = None
     settings: Editorial | None = None
-
-
-class Run(Strict):
-    cap_usd: float = Field(gt=0, le=1000, description="The most this book may ever cost, including what has been spent.")
-    quality: Literal["standard", "careful", "offline"] = "standard"
-    checker: Literal["auto", "local"] = "auto"
-    accept_details: bool = Field(False, description="Take the title and author from the title page without asking first.")
 
 
 class Decision(Strict):
@@ -198,7 +205,8 @@ def create_app(work: Path | None = None, token: str | None = None) -> FastAPI:
             raise
         with q.sessions.begin() as s:
             row = s.get(Once, key)
-            row.status, row.answer = status, answer  # type: ignore[union-attr]
+            if row:
+                row.status, row.answer = status, answer
         return JSONResponse(answer, status)
 
     def idle(book: Book) -> Book:
@@ -207,12 +215,26 @@ def create_app(work: Path | None = None, token: str | None = None) -> FastAPI:
             raise WrongState("Rebind is working on this book. Wait, or cancel first.", state=state_of(book, job)[0])
         return book
 
+    def can_run(run: Run | None) -> None:
+        missing = local.ready() if run and run.quality == "offline" else None
+        if missing:
+            raise ApiError("engine_not_ready", missing)
+
+    def start(book: Book, run: Run | None) -> dict:
+        """Only collect the pages, or do everything."""
+        if not run:
+            q.add(book.id, "collect")
+            return {"id": book.id, "state": "collecting"}
+        book.settings.update(cap_usd=run.cap_usd, quality=run.quality, checker=run.checker)
+        book.save()
+        q.add(book.id, "run", {"cap_usd": run.cap_usd, "free": run.free})
+        return {"id": book.id, "state": "running"}
 
     # books
 
     @app.post("/v1/books", status_code=202, tags=["books"])
     def add_book(request: Request, new: NewBook, idempotency_key: Key = None):
-        """Create a book from a link or from a path on this machine, and start fetching it. Free."""
+        """Create a book from a file or folder on this machine, or from a link. Free, unless 'run' asks for the finished book too."""
         ref = new.source.url if new.source.type == "link" else new.source.path
         if not ref:
             raise ApiError(
@@ -223,17 +245,22 @@ def create_app(work: Path | None = None, token: str | None = None) -> FastAPI:
             raise ApiError("source_not_supported", "A link starts with http:// or https://.")
         if new.source.type == "path" and not Path(ref).expanduser().exists():
             raise ApiError("file_unreadable", "There is nothing at that path.")
+        can_run(new.run)
 
         def act():
-            book = library.create(ref, work)
-            q.add(book.id, "collect")
-            return 202, {"id": book.id, "state": "collecting"}
+            return 202, start(library.create(ref, work), new.run)
 
         return once(request, new.model_dump(), idempotency_key, act)
 
     @app.put("/v1/books/upload", status_code=202, tags=["books"])
-    async def upload(request: Request, filename: Annotated[str, Query(max_length=200)], idempotency_key: Key = None):
-        """Create a book from a PDF, ZIP, CBZ or image sent as the body of the request."""
+    async def upload(
+        request: Request,
+        filename: Annotated[str, Query(max_length=200)],
+        cap_usd: Annotated[float | None, Query(gt=0, le=1000)] = None,
+        idempotency_key: Key = None,
+    ):
+        """Create a book from a PDF, ZIP, CBZ or image sent as the body. With cap_usd, go straight on to a finished book."""
+        run = Run(cap_usd=cap_usd) if cap_usd else None
         name = re.sub(r"[^\w. -]", "_", Path(filename.replace("\\", "/")).name).strip(". ") or "book"
         if Path(name).suffix.lower() not in {".pdf", ".zip", ".cbz", ".jpg", ".jpeg", ".png", ".tif", ".tiff"}:
             raise ApiError("file_unreadable", "Send a PDF, a ZIP or CBZ of page images, or an image.")
@@ -259,12 +286,11 @@ def create_app(work: Path | None = None, token: str | None = None) -> FastAPI:
             book = Book.create(root)
             book.config["source"].update(type="file", ref=str(dest), name=name)
             book.save()
-            q.add(book.id, "collect")
             made = True
-            return 202, {"id": book.id, "state": "collecting"}
+            return 202, start(book, run)
 
         try:
-            return await asyncio.to_thread(once, request, [name, seen.hexdigest()], idempotency_key, act)
+            return await asyncio.to_thread(once, request, [name, seen.hexdigest(), cap_usd], idempotency_key, act)
         finally:
             if not made:
                 shutil.rmtree(root, ignore_errors=True)
@@ -373,14 +399,8 @@ def create_app(work: Path | None = None, token: str | None = None) -> FastAPI:
                 )
             if run.cap_usd < book.spent():
                 raise ApiError("cap_too_low", f"${book.spent():.2f} has been spent on this book already.")
-            if run.quality == "offline":
-                missing = local.ready()
-                if missing:
-                    raise ApiError("engine_not_ready", missing)
-            book.settings.update(cap_usd=run.cap_usd, quality=run.quality, checker=run.checker)
-            book.save()
-            q.add(book.id, "run", {"cap_usd": run.cap_usd})
-            return 202, {"id": book.id, "state": "running"}
+            can_run(run)
+            return 202, start(book, run)
 
         return once(request, run.model_dump(), idempotency_key, act)
 
@@ -656,8 +676,16 @@ def engine_list() -> list[dict]:
             "usd_per_page": [0.002, 0.008],
         },
         {
+            "name": "apple",
+            "does": "checks modern print on a Mac, several pages a second",
+            "models": [],
+            "problem": apple.ready(),
+            "leaves_machine": False,
+            "usd_per_page": [0, 0],
+        },
+        {
             "name": "kraken-modern",
-            "does": "checks modern print",
+            "does": "checks modern print where the Mac's recogniser is missing",
             "models": [kraken.MODERN],
             "problem": kraken.ready(kraken.MODERN),
             "leaves_machine": False,

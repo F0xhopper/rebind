@@ -71,7 +71,7 @@ def align(text: str, second: dict) -> dict:
         if not ia and not jb:
             continue
         for xa, xb in pieces(ia, jb, a, b):
-            diffs.append(make_diff(xa, xb, a, b, hit_a, hit_b, second))
+            diffs.append(make_diff(xa, xb, a, b, hit_a, hit_b, second, lines))
     place(lines, second)
     agreed = sum(h is not None for h in hit_a)
     return {
@@ -103,7 +103,7 @@ def pieces(ia: list[int], jb: list[int], a: list, b: list) -> list[tuple[list[in
     return [(ia, jb)]
 
 
-def make_diff(ia: list[int], jb: list[int], a: list, b: list, hit_a: list, hit_b: list, second: dict) -> dict:
+def make_diff(ia: list[int], jb: list[int], a: list, b: list, hit_a: list, hit_b: list, second: dict, lines: list) -> dict:
     wa, wb = [a[i][2]["t"] for i in ia], [b[j][1]["text"] for j in jb]
     if jb:
         box, rows = union([b[j][1]["box"] for j in jb]), {b[j][0] for j in jb}
@@ -125,8 +125,13 @@ def make_diff(ia: list[int], jb: list[int], a: list, b: list, hit_a: list, hit_b
         at_after = [a[before[0]][0], a[before[0]][1]] if before else [-1, -1]
     else:
         at_after = None
+    what = kind(wa, wb)
+    if len(ia) == 1 and len(jb) == 1:  # a raised note letter that the second reading ran into the word: Greek, Greeka
+        after = lines[a[ia[0]][0]]["tokens"][a[ia[0]][1] + 1 :][:1]
+        if after and "ref" in after[0] and letters(wb) == letters(wa) + letters([after[0]["ref"]]):
+            what = "marker"
     return {
-        "kind": kind(wa, wb),
+        "kind": what,
         "first": wa,
         "second": wb,
         "at": at,
@@ -182,5 +187,5 @@ def place(lines: list[dict], second: dict) -> None:
             if up and down and down[1] > up[3]:
                 ln["box"] = [min(up[0], down[0]), up[3], max(up[2], down[2]), down[1]]
             elif up or down:
-                ln["box"] = list(up or down)
+                ln["box"] = list(up or down or [])
             ln["guessed"] = True

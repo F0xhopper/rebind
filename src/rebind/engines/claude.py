@@ -156,7 +156,7 @@ def signed_in() -> str | None:
 def ask(
     ctx: Context,
     model: str,
-    content: list[dict],
+    content: list[Any],
     what: str,
     *,
     max_tokens: int,
@@ -164,9 +164,13 @@ def ask(
     hold: float,
     fmt: dict | None = None,
 ) -> Reply:
-    config: dict[str, Any] = {"effort": effort}
+    config: Any = {"effort": effort}
     if fmt:
         config["format"] = fmt
+
+    def note(text: str) -> None:
+        ctx.book.event("note", text=text)
+
     ctx.hold(hold)
     usd = 0.0
     try:
@@ -177,7 +181,7 @@ def ask(
             ) as s:
                 return s.get_final_message()
 
-        m = _limiter.call(go, classify, ctx.check_cancelled, lambda t: ctx.book.event("note", text=t))
+        m = _limiter.call(go, classify, ctx.check_cancelled, note)
         i, o = PRICES[model]
         usd = (m.usage.input_tokens * i + m.usage.output_tokens * o) / 1e6
         return Reply("".join(b.text for b in m.content if b.type == "text"), m.stop_reason or "", usd, m.model)

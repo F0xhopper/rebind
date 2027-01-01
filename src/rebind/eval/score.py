@@ -9,6 +9,7 @@ import difflib
 import re
 import zipfile
 from pathlib import Path
+from typing import Any
 
 from lxml import etree, html
 
@@ -22,14 +23,14 @@ def epub_paragraphs(path: Path) -> list[dict]:
     """Every block of a book in reading order: {'kind', 'text'}."""
     out = []
     with zipfile.ZipFile(path) as z:
-        opf = etree.fromstring(z.read("EPUB/package.opf"))
+        opf: Any = etree.fromstring(z.read("EPUB/package.opf"))
         ns = {"o": "http://www.idpf.org/2007/opf"}
         hrefs = {i.get("id"): i.get("href") for i in opf.iterfind(".//o:item", ns)}
         for ref in opf.iterfind(".//o:itemref", ns):
             href = hrefs[ref.get("idref")]
             if not re.match(r"s\d+\.xhtml", href):
                 continue
-            root = etree.fromstring(z.read(f"EPUB/{href}"))
+            root: Any = etree.fromstring(z.read(f"EPUB/{href}"))
             for el in root.iter("{*}p", "{*}h2", "{*}h3", "{*}h4"):
                 for a in el.iter("{*}a"):
                     if a.get(EPUB) == "noteref" or a.get("class") == "backlink":
@@ -49,7 +50,7 @@ def epub_paragraphs(path: Path) -> list[dict]:
 
 def html_paragraphs(page: bytes) -> list[dict]:
     """The same from a Wikisource page's rendered HTML."""
-    root = html.fromstring(page)
+    root: Any = html.fromstring(page)
     for bad in root.xpath(
         "//*[contains(@class,'reference') or contains(@class,'pagenum') or contains(@class,'ws-noexport') or contains(@class,'mw-editsection')"
         " or contains(@class,'wst-header') or contains(@class,'licence') or contains(@id,'headertemplate')]|//style|//script"

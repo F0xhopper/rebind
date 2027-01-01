@@ -155,7 +155,7 @@ def setup(a) -> None:
 def worker(a) -> None:
     from .jobs.worker import serve
 
-    serve(a.work)
+    serve(a.work, a.light)
 
 
 def serve(a) -> None:
@@ -169,29 +169,32 @@ def serve(a) -> None:
     if a.host not in ("127.0.0.1", "localhost", "::1") and not settings.TOKEN:
         raise RebindError("Listening beyond this computer needs a token. Set REBIND_TOKEN.")
     app, stop = create_app(a.work), threading.Event()
-    child: list[subprocess.Popen] = []
+    children: dict[str, subprocess.Popen] = {}
 
-    def keep() -> None:
+    def keep(kind: str) -> None:
+        """One worker reads books; a light one downloads and rebuilds, so that neither waits for the other."""
+        command = [sys.executable, "-m", "rebind.cli", "--work", str(a.work), "worker", *(["--light"] if kind == "light" else [])]
         while not stop.is_set():
             started = time.monotonic()
-            child[:] = [
-                subprocess.Popen(
-                    [sys.executable, "-m", "rebind.cli", "--work", str(a.work), "worker"],
-                    env={**os.environ, "REBIND_WORKER_CHILD": "1"},
-                )
-            ]
-            while child[0].poll() is None and not stop.wait(0.5):
+            children[kind] = p = subprocess.Popen(command, env={**os.environ, "REBIND_WORKER_CHILD": "1"})
+            while p.poll() is None and not stop.wait(0.5):
                 pass
             if time.monotonic() - started < 5:
                 stop.wait(5)
 
-    threading.Thread(target=keep, daemon=True).start()
+    for kind in ("main", "light"):
+        threading.Thread(target=keep, args=(kind,), daemon=True).start()
     try:
         uvicorn.run(app, host=a.host, port=a.port, log_level="warning" if a.quiet else "info")
     finally:
         stop.set()
-        for c in child:
+        for c in children.values():
             c.terminate()
+        for c in children.values():
+            try:
+                c.wait(20)
+            except subprocess.TimeoutExpired:
+                c.kill()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -238,7 +241,8 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--host", default="127.0.0.1")
     c.add_argument("--port", type=int, default=settings.PORT)
     c.add_argument("--quiet", action="store_true")
-    command("worker", worker, "run a worker only")
+    c = command("worker", worker, "run a worker only")
+    c.add_argument("--light", action="store_true", help="only download and rebuild; leave reading to other workers")
     c = command("setup", setup, "download the checking engine's models and the EPUB checker")
     c.add_argument("--only", choices=["models", "epubcheck", "java"])
     a = p.parse_args(argv)

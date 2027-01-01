@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import functools
 import re
 import unicodedata
+from pathlib import Path
 
 EDGE = ".,;:!?()[]{}\"'*-_/\\|^~<>«»·•¬\u00ad§†‡"
 _FOLD = str.maketrans(
@@ -73,3 +75,47 @@ def roman_value(word: str) -> int:
     for a, b in zip(w, [*w[1:], ""], strict=True):
         total += -values[a] if b and values[b] > values[a] else values[a]
     return total
+
+
+@functools.cache
+def word_list() -> frozenset[str]:
+    p = Path("/usr/share/dict/words")
+    return frozenset(p.read_text(encoding="utf-8", errors="replace").lower().split()) if p.exists() else frozenset()
+
+
+def known(word: str) -> bool:
+    words = word_list()
+    if word in words:
+        return True
+    return any(
+        word.endswith(a) and word[: -len(a)] + b in words
+        for a, b in (
+            ("s", ""),
+            ("es", ""),
+            ("ies", "y"),
+            ("ied", "y"),
+            ("men", "man"),
+            ("ed", ""),
+            ("ed", "e"),
+            ("ing", ""),
+            ("ing", "e"),
+            ("ly", ""),
+            ("ise", "ize"),
+            ("ised", "ize"),
+            ("ising", "ize"),
+            ("isation", "ization"),
+            ("isations", "ization"),
+            ("our", "or"),
+            ("oured", "or"),
+            ("d", ""),
+            ("er", ""),
+            ("est", ""),
+            ("ness", ""),
+            ("able", ""),
+            ("able", "e"),
+            ("ally", "al"),
+            ("lled", "l"),
+            ("lling", "l"),
+        )
+        if len(word) > len(a) + 2
+    )
