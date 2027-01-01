@@ -67,9 +67,7 @@ def html(book: Book, r: dict) -> str:
         f"<h1>{e(d['title'] or 'Untitled')}</h1><p class=dim>{e(', '.join(str(x) for x in (d['author'], d['publisher'], d['year']) if x))}. "
         f"{r['pages']['images']} page images, {w['total']:,} words.</p>"
     ]
-    out.append(
-        f"<p class=big>{'Nothing is waiting for you.' if not todo else f'{len(todo)} thing' + ('s are' if len(todo) != 1 else ' is') + ' waiting for you to look at.'}</p>"
-    )
+    out.append("<p class=big>The book is finished. There is nothing you need to do.</p>")
     for f in r["flags"]:
         out.append(f"<p><b class=now>{e(f)}</b></p>")
     out.append(
@@ -81,7 +79,7 @@ def html(book: Book, r: dict) -> str:
     if last["pages"]:
         out.append(
             f"<p>At the end, {last['pages']} finished pages were compared with their scans, and {len(last['mended'])} faults found there were "
-            "mended. Each mend needed a second witness. What could not be mended is in the list below.</p>"
+            "mended. Each mend needed a second witness. The rest are kept in the record below.</p>"
         )
     else:
         out.append("<p>The finished pages were <b>not</b> compared with their scans.</p>")
@@ -99,8 +97,9 @@ def html(book: Book, r: dict) -> str:
         )
     if todo:
         out.append(
-            "<h2>To look at</h2><p class=dim>Riskiest first. To settle one, add the row shown to <code>corrections.tsv</code> in the book’s folder, "
-            "with the right words in the last column but one, and build again. To leave it as it is, use the “accept” row.</p>"
+            f"<details><summary>A record of {len(todo)} places that were hard to settle</summary><p class=dim>Rebind has chosen "
+            "a reading for each. To change one, add the row shown to <code>corrections.tsv</code> in the book’s folder, "
+            "with the right words in the last column but one, and build again.</p>"
         )
         for i in todo[:200]:
             b = ",".join(map(str, i["box"])) if i.get("box") else "-"
@@ -130,6 +129,7 @@ def html(book: Book, r: dict) -> str:
                 + (f"<br><code>{e(row)}</code>" if row else "")
                 + f"<br><code>-\t-\taccept\t{i['id']}\t-\t</code></div>"
             )
+        out.append("</details>")
     out.append(
         "<h2>The book’s structure</h2><table><tr><th>Heading<th>Printed page<th>Image>".replace("Image>", "Image")
         + "".join(

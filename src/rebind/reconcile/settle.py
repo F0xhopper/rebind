@@ -286,7 +286,10 @@ def settle(book: Book, ctx: Context) -> None:
                 d.update(answer="none", text="")
             if deletes(d):
                 d.update(answer="first", kept=True)
-            if seen := worn(d, vocab, parts, old):
+            printed = len(d["first"]) == len(d["second"]) == 1 and spelling(key(d["first"][0]), key(d["second"][0]))
+            if d.get("answer") == "second" and printed and not old:
+                continue  # the judge and the checker both read the older spelling
+            if seen := worn(d, vocab, parts, old) or ("" if old else damage(d, r["lines"], parts)):
                 d.update(worn=seen, answer="first", text="")
             elif (
                 d.get("answer") == "second" and d.get("witness") == "first" and d.get("by") != "witness" and not mended(d, parts)
@@ -327,7 +330,7 @@ def rule(d: dict, vocab: collections.Counter, old: bool) -> str:
             d["ruled"] = d["answer"]
             return "rule"
         name = d["first"][0].strip("\"'“‘([")[:1].isupper()  # Hammer and Hanmer: a name can be right and in no word list
-        if not name and no_word(a[0], b[0], vocab):
+        if not name and no_word(a[0], b[0], vocab) and not spelling(a[0], b[0]):
             return "rule"
     return "ask"
 
@@ -343,6 +346,43 @@ def plausible(d: dict) -> bool:
 
 
 ALIKE = [set(x) for x in ("ceo", "hnbu", "ilt1", "ftr", "nru", "vy", "ao", "gq")]  # letters that worn type turns into one another
+
+
+def spelling(a: str, b: str) -> bool:
+    """b is a as an older or freer hand spells it, and not a in worn type: undefilèd, surprized, antient, recieve, waggon."""
+    if a == b or not a.isalpha() or not b.isalpha() or abs(len(a) - len(b)) > 1:
+        return False
+    if re.sub("[èé]d$", "ed", b) == a:
+        return True
+    habits = (
+        lambda w: w.replace("z", "s"),
+        lambda w: re.sub("t(?=i[aeo])", "c", w),
+        lambda w: w.replace("ei", "ie"),
+        lambda w: re.sub(r"(.)\1", r"\1", w),
+    )
+    return any(h(a) == h(b) for h in habits)
+
+
+def damage(d: dict, lines: list[dict], parts: collections.Counter) -> str:
+    """What the judge read, where it would turn good words into broken ones: 'communi-eating', 'tho Brit:sh', 'or' for 'for'."""
+    if d.get("answer") not in ("second", "neither") or not d["first"] or d.get("witness") == "second" or not d["at"]:
+        return ""
+    new = d["second"] if d["answer"] == "second" else d["text"].split()
+    if len(new) != len(d["first"]):
+        return ""
+    good = lambda w: bool(w) and w.isalpha() and (known(w) or parts[w] > 1)  # noqa: E731
+    for (li, ti), x, y in zip(d["at"], d["first"], new, strict=True):
+        a, b = key(x), key(y)
+        if a == b or spelling(a, b):
+            continue
+        before = lines[li]["tokens"][ti - 1] if ti else (lines[li - 1]["tokens"] or [{}])[-1] if li else {}
+        if before.get("t", "").endswith("-"):  # the second half of a word broken at the end of a line
+            a, b = key(before["t"]) + a, key(before["t"]) + b
+        elif x.endswith("-") or y.endswith("-"):
+            return ""
+        if good(a) and not good(b) or good(a) and len(a) == len(b) + 1 >= 3 and (a[1:] == b or a[:-1] == b):
+            return " ".join(new)
+    return ""
 
 
 def no_word(a: str, b: str, vocab: collections.Counter) -> bool:

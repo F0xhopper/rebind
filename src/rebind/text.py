@@ -34,6 +34,7 @@ def parse_line(line: str) -> list[dict]:
     line = re.sub(r"(?<=[^\s_])—_(?=[^\s_])", "— _", line)  # 'Question II.—_What is meant_': the italics begin after the dash
     out: list[dict] = []
     italic = False
+    line = re.sub(r"(\S)\^(\d{1,2})—(?=\S)", r"\1^\2 —", line)  # a mark before a dash
     for chunk in line.split():
         # an underscore opens or closes italics only at the edge of a word
         m = re.match(r"^([^\w_]*)_(?=\S)(.*)$", chunk) if not italic else None

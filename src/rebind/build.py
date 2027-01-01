@@ -19,7 +19,7 @@ from .read import prepare, read
 from .reconcile.settle import settle
 from .report import data, page
 from .structure.assemble import assemble
-from .structure.details import complete
+from .structure.details import complete, who_wrote
 from .structure.label import label
 
 STAGES = ("collect", "prepare", "read", "settle", "label", "proof", "build")
@@ -39,11 +39,11 @@ def run(book: Book, ctx: Context) -> dict:
         ("read", read),
         ("settle", settle),
         ("label", label),
-        ("proof", proof),
     ):
         ctx.check_cancelled()
         book.event("stage", stage=name)
         stage(book, ctx)
+    who_wrote(book, ctx)
     book.event("stage", stage="proof")
     if proof(book, ctx):  # a page taken for a picture has text on it: read it, then check it
         for stage in (read, settle, label, proof):

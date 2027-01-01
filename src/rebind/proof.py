@@ -181,7 +181,7 @@ def proofread(ctx: Context, n: int, text: str, model: str = claude.HAIKU, effort
     if not r.whole:
         return None
     try:
-        return [f for f in json.loads(r.text)["faults"] if real(f, text)]
+        return [f for f in json.loads(r.text)["faults"] if real(f, text, is_old(ctx.book))]
     except (json.JSONDecodeError, KeyError):
         return None
 
@@ -190,7 +190,7 @@ def flat(s: str) -> str:
     return letters([re.sub(r"\^\{\d+\}|\[\d+: [^\]]*\]|\((?:from the page before|goes on)\)|[_/]", "", s)]).replace("ſ", "s")
 
 
-def real(f: dict, text: str) -> bool:
+def real(f: dict, text: str, old: bool = True) -> bool:
     """Whether a reported fault can be one: it must quote the ebook truly, and differ from the print it gives."""
     mine, theirs, whole = flat(f["ebook"]), flat(f["print"]), flat(text)
     if mine not in whole or not (mine or f["kind"] == "missing_text"):
@@ -202,7 +202,7 @@ def real(f: dict, text: str) -> bool:
     bare = lambda x: re.sub(r"\d+", "", x)  # noqa: E731
     if f["kind"] == "wrong_word" and bare(mine) == bare(theirs) and (mine in theirs or theirs in mine):  # the number of a note
         return False
-    if f["kind"] == "wrong_word" and (not theirs or mine.replace("s", "f") == theirs.replace("s", "f")):  # a long s
+    if f["kind"] == "wrong_word" and (not theirs or old and mine.replace("s", "f") == theirs.replace("s", "f")):  # a long s
         return False
     kind, _ = block_of(text, f["block"])
     if (f["kind"] == "heading_lost" and kind.startswith("heading")) or (f["kind"] == "verse" and kind == "verse"):
@@ -469,7 +469,7 @@ def proof(book: Book, ctx: Context) -> bool:
         book.event("note", text=f"The marks of some notes were not looked for. {e}")
     texts = page_texts(a.result)
     first = texts
-    fresh = {n: t for n, t in texts.items() if pages.get(n, {}).get("key") != key_of(t)}
+    fresh = {n: t for n, t in texts.items() if pages.get(n, {}).get("key") not in (key_of(t), key_of(unnumbered(t)))}
     if not fresh:
         return False
     try:
@@ -496,7 +496,7 @@ def proof(book: Book, ctx: Context) -> bool:
         was = before[n]
         pages[n] = {
             **was,
-            "key": key_of(texts[n]),
+            "key": key_of(unnumbered(texts[n])),
             "faults": [{k: v for k, v in f.items() if k != "refuted"} for f in found[n] if not f.get("refuted")],
             "refuted": was.get("refuted", []) + [[f["kind"], flat(f["ebook"])] for f in found[n] if f.get("refuted")],
             "mends": was.get("mends", []) + [asdict(c) for c in new[n]],
@@ -553,6 +553,11 @@ def objects(f: dict, mend: dict) -> bool:
     mine, now = flat(f["ebook"]), flat(mend["now"] if mend["action"] == "text" else mend["was"])
     same = {"text": ("wrong_word", "extra_text", "missing_text"), "italic": ("italics",), "split": ("join",), "join": ("split",)}
     return f["kind"] in same.get(mend["action"], ()) and bool(mine) and bool(now) and (now in mine or mine in now)
+
+
+def unnumbered(text: str) -> str:
+    """The page without the running numbers of its notes: one note more in a chapter does not change the pages after it."""
+    return re.sub(r"\^\{\d+\}", "^{}", re.sub(r": note \d+\]", ": note]", text))
 
 
 def key_of(text: str) -> str:

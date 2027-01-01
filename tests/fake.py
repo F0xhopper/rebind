@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 import rebind
-from rebind import proof
+from rebind import build, proof
 from rebind.engines import apple, claude, kraken, rapid
 from rebind.errors import ProviderCredit
 
@@ -244,6 +244,7 @@ def install(patch) -> Engines:
         raise AssertionError("a test tried to reach the real service")
 
     patch(proof, "proofread", proofread)
+    patch(build, "who_wrote", lambda *_: None)
     patch(claude, "client", no_network)
     for name, fn in (
         ("read_page", read_page),

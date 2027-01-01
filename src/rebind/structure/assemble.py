@@ -43,6 +43,17 @@ LINKS = {"upon", "under", "on", "in", "le", "de", "la", "by", "the", "super", "n
 PREFIXES = {"con", "com", "dis", "mis", "per", "pro", "sub", "sup", "par", "col", "cor"}  # never a word of their own
 
 
+PLACE = re.compile(r"^(?:ton|well|moor|ham|born|ley|field|ford|bury|worth|stead|shire|burn|dale|wick|thorpe|borough)s?$")
+
+
+SPLIT_NAME = re.compile(r"^\W*([A-Z][a-z]+)-([a-z]+)\b")
+
+
+def place_name(head: str, tail: str) -> bool:
+    """'Brad-well' and 'San-born' are one word. 'Virgin-born' is two."""
+    return bool(PLACE.search(tail)) and (len(head) <= 4 or tail not in ("born", "worth", "well"))
+
+
 def captions_of(drawn: list[list[int]], lines: list[Line]) -> dict[str, list[list[int]]]:
     """Which picture or row of pictures each caption line stands under, by its place: across two columns it is not next in
     reading order."""
@@ -173,7 +184,7 @@ def ligatures(pages: dict[int, list[Line]]) -> None:
         for m in reversed(list(re.finditer(r"[^\W\d_]*(?:ae|oe|AE|OE|Ae|Oe)[^\W\d_]*", t["t"]))):
             w = m.group(0)
             latin = re.search(r"ae$|^quae|^prae|^cael|^coel|^saec|^daem|^poen", w, re.I) and not known(w.lower())
-            if have[re.sub("ae", "æ", re.sub("oe", "œ", w.lower()))] or whole and latin:
+            if whole and (have[re.sub("ae", "æ", re.sub("oe", "œ", w.lower()))] or latin):
                 lone.append((t, m))
     if len(lone) > 0.5 * sum(have.values()):  # the book has both
         return
@@ -222,7 +233,7 @@ def stanza_numbers(lines: list[Line]) -> None:
     feet = {x.tokens[0].get("ref") for x in lines if x.label == "footnote" and x.tokens}
     for ln in lines:
         if ln.label == "verse" and len(ln.tokens) > 1 and ln.tokens[0].get("t") == "[?]":
-            ln.tokens[0]["stanza"] = True
+            ln.tokens.pop(0)  # a stanza number too small to read: none is better than a wrong one
         if ln.label == "verse" and len(ln.tokens) > 1 and (mark := ln.tokens[0].get("ref", "")).isdigit() and mark not in feet:
             ln.tokens[0] = {"t": mark, "i": False, "stanza": True}
 
@@ -341,6 +352,9 @@ class Assembler:
         for n, lines in self.pages.items():  # a line-end hyphen the reader kept inside a word, decided like any other
             for ln in lines:
                 for t in ln.tokens:
+                    if (m := SPLIT_NAME.match(t.get("t", ""))) and place_name(m.group(1), m.group(2)):
+                        t["t"] = t["t"].replace(f"{m.group(1)}-{m.group(2)}", m.group(1) + m.group(2), 1)  # Brad-well
+                        t.pop("brk", None)
                     if t.get("brk") and "t" in t and t["t"][t["brk"] - 1 : t["brk"]] == "-":
                         t["t"] = self.hyphen({**t, "t": t["t"][: t["brk"]]}, {"t": t["t"][t["brk"] :]}, n)["t"]
 
@@ -502,6 +516,8 @@ class Assembler:
             keep, why = False, "a word list"
         elif re.match(r"[A-Z]", tail):
             keep, why = True, "the second half has a capital"
+        elif head[:1].isupper() and not head.isupper() and place_name(key(head), bare):
+            keep, why = False, "the ending of a name"
         elif part in PREFIXES:
             keep, why = False, "the first half is never a word of its own"
         elif head[:1].isupper() and not head.isupper() and "-" not in key(head) and not self.vocab[bare]:

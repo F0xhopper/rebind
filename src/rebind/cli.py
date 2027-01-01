@@ -30,9 +30,7 @@ def finished(book: Book, r: dict) -> None:
     print(
         f"\n{r['details']['title']}, {r['details']['author'] or 'author unknown'}: {w['total']:,} words, {len(r['outline'])} headings, {r['notes']} footnotes"
     )
-    print(
-        f"  read the same twice: {100 * w['agreed'] / max(1, w['total']):.2f}%   waiting for you: {len(r['review'])}   cost: ${book.spent():.2f}"
-    )
+    print(f"  read the same twice: {100 * w['agreed'] / max(1, w['total']):.2f}%   cost: ${book.spent():.2f}")
     print(f"  book:   {book.path('out', r['files']['epub'])}\n  report: {book.path('out', 'report.html')}")
 
 
@@ -105,7 +103,7 @@ def review(a) -> None:
             )
         elif i.get("text"):
             print(f"            {i['text']}")
-    print(f"{len(r['review'])} waiting. With pictures: {book.path('out', 'report.html')}")
+    print(f"{len(r['review'])} places were hard to settle. With pictures: {book.path('out', 'report.html')}")
 
 
 def rebuild(a) -> None:
@@ -222,7 +220,7 @@ def main(argv: list[str] | None = None) -> int:
         c.add_argument(f"--{k}")
     c = command("status", status, "list the books and their states")
     c.add_argument("book", nargs="?")
-    c = command("review", review, "list what is waiting for you, or decide one item")
+    c = command("review", review, "list the places that were hard to settle, or change one (nobody has to)")
     c.add_argument("book")
     c.add_argument("item", nargs="?")
     c.add_argument("--accept", action="store_true")

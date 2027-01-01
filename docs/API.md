@@ -48,10 +48,10 @@ stateDiagram-v2
 | `ready` | Waiting for you to confirm the details and the cost. |
 | `running` | The worker has it, or it is in the queue. |
 | `paused` | Stopped with everything kept. `reason` is `cap_reached`, `provider_credit`, `provider_down` or `cancelled`. |
-| `built` | There is an EPUB. `open_items` says how much is left to review. |
+| `built` | There is an EPUB. `open_items` counts the places that were hard to settle; each has been decided, and nobody has to look. |
 | `failed` | Cannot go on. `error` says what and on which page. |
 
-A built book with open items is still a book: review never blocks the build.
+A built book is finished. The review is a record, there for anyone who wants to change something.
 
 ## Endpoints
 
