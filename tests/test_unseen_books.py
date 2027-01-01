@@ -236,3 +236,63 @@ def test_no_space_after_the_dash_in_a_title():
     b = {"level": 2, "page": 1, "lines": [parse_line("QUESTION II.—_Whether the sea_"), parse_line("_is deep._")]}
     assembler().title_of({"title": ""}, b)
     assert b["name"] == "Question II.—Whether the sea is deep"
+
+
+def test_the_numbers_of_notes_are_not_added_to_the_text_again():
+    from rebind.reconcile.settle import only_marks
+
+    lines = [
+        {"tokens": [{"t": "to"}, {"t": "Nature."}, {"ref": "2"}]},
+        {"tokens": [{"ref": "1"}, {"t": "i."}, {"t": "e."}]},
+    ]
+    d = {"at": [[0, 1], [1, 1], [1, 2]], "after": None}
+    assert only_marks(d, lines, ["Nature.2", "1", "i.e."])
+    assert not only_marks(d, lines, ["Nature.3", "1", "i.e."])
+    lines = [{"tokens": [{"t": "own"}, {"t": "accord,"}]}, {"tokens": [{"ref": "17"}, {"t": "Life."}]}]
+    assert only_marks({"at": [], "after": [0, 1]}, lines, ["17"])
+    assert not only_marks({"at": [], "after": [0, 0]}, lines, ["17"])
+
+
+def test_a_running_head_is_not_part_of_the_answer():
+    from rebind.reconcile.settle import without_head
+
+    d = {"first": ["favour"], "second": ["THE", "SENSES", "159", "avour"], "answer": "neither", "text": "THE SENSES 159 favour"}
+    without_head(d, ["thesenses159"])
+    assert (d["answer"], d["text"]) == ("neither", "favour")
+    d = {"first": ["favour"], "second": ["my", "favour"], "answer": "second", "text": ""}
+    without_head(d, ["thesenses159"])
+    assert d["answer"] == "second"
+
+
+def test_ligatures_are_the_same_on_every_page():
+    from rebind.structure.assemble import ligatures
+
+    pages = {1: [row(1, "quæ gloriæ sæcula " * 12, 0.1)], 2: [row(1, "Quae Israel does paternae poet", 0.1)]}
+    ligatures(pages)
+    assert [t["t"] for t in pages[2][0].tokens] == ["Quæ", "Israel", "does", "paternæ", "poet"]
+    pages = {1: [row(1, "quæ", 0.1)], 2: [row(1, "quae naturae quae", 0.1)]}
+    ligatures(pages)
+    assert [t["t"] for t in pages[2][0].tokens] == ["quae", "naturae", "quae"]
+
+
+def test_a_title_cited_in_italics_elsewhere():
+    from rebind.structure.assemble import cited_titles
+
+    def note(words: str, italic: bool) -> Line:
+        ln = row(1, words, 0.9)
+        ln.label = "footnote"
+        for t in ln.tokens:
+            t["i"] = italic and t["t"] == "Life,"
+        return ln
+
+    pages = {n: [note("See Life, ch. xi.", n != 4)] for n in (1, 2, 3, 4)}
+    cited_titles(pages)
+    assert [t["i"] for t in pages[4][0].tokens] == [False, True, False, False]
+
+
+def test_a_list_of_contents_is_not_a_run_of_headings():
+    from rebind.structure.label import numbered_heads
+
+    lines = [row(k, f"CHAP. {k}. Of the sea and the sky", k / 9, gap=1.5) for k in range(1, 9)]
+    numbered_heads({1: lines})
+    assert {ln.label for ln in lines} == {"body"}

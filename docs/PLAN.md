@@ -35,6 +35,7 @@ The fourth is still in copyright in the United States, so it was a private test 
 | 6. The same three, other pages, after the rules below | 18 | about 5,800 | 0 |
 | 7. *Interior Castle*, unseen, with those rules already in place | 8 | about 2,360 | 0 |
 | 8. The Trent catechism, unseen, same rules | 8 | about 3,450 | 1 |
+| 9. All five, other pages, after the rules above | 22 | about 7,350 | 2 |
 
 In round 3 the reading order was right on all 13 pages. Five punctuation marks were certainly wrong, at least three of them specks or stains in the paper read as print. None found in 6,700 words still allows a true rate of up to about 1 in 2,200. The same model family read the book and proofread it, so a mistake both make would not show.
 
@@ -69,6 +70,8 @@ The faults of notes and structure in that table have since been mended, but no f
 **The fifth unseen book, with those rules in place.** The *Interior Castle* had no fault of headings, paragraphs or order on the 8 pages read. What it got wrong was small: one note mark lost and the next one numbered wrongly, and six titles in italics marked with asterisks instead. Both have been mended since. Where a page's notes and marks do not pair up, Sonnet is now shown that page in two larger halves and asked only which words each mark follows. The answer is used if it places every note in order. It mended all five such pages in this book, for about one or two cents a page.
 
 **The sixth unseen book.** In the Trent catechism 11 of the 13 question headings on the pages read were taken for paragraphs, and a note marked ‖ ran into the one before it. The wrong word was "do" for "de", in broken type in a note, and is still there. Now a word that comes back with rising numbers and a space above it ("Question XX.", "Question XXI.") is taken for what it is, a run of headings: all of the book's questions are found. The same rule changed no heading in the older books.
+
+**Other pages of all five.** Nothing was missing on 22 pages that nobody had read, and every note was there and linked. The two wrong words were "San-born" for "Sanborn" and "or" for "for", where the first letter is damaged; both are still there. The other faults were mostly of four kinds, and have been mended since: numbers of notes put into the text a second time and one running head left in a sentence (both came from the settling step, where the first reader had been right); æ and œ split on some pages of the hymnal and not on others; two lines of verse not joined to their last word; and titles in notes that lost their italics. The last check listed none of these for a person, so the target of nine faults in ten flagged is not met.
 
 **The last check.** Every finished page is now compared with its scan by Haiku, which may only report faults. It costs about $0.50 for 400 pages. A fault is mended only with a second witness: for the layout, a printed line that begins at the very words it names; for a word or italics, Sonnet looking at that strip. Mended pages are checked again, and a mend that did not help is taken back. The rest goes to review.
 

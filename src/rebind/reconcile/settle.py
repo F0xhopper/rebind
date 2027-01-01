@@ -84,10 +84,55 @@ def first_row(reading: dict | None) -> str:
     return letters([w["text"] for w in rows[0]["words"] if not any(c.isdigit() for c in w["text"])]) if rows else ""
 
 
+def top_row(reading: dict | None) -> str:
+    """All of the line at the top of a page that has the page's number in it, or nothing."""
+    rows = sorted((reading or {"lines": []})["lines"], key=lambda ln: ln["box"][1])[:1]
+    words = [w["text"] for w in rows[0]["words"]] if rows else []
+    return letters(words) if words and (words[0].strip(EDGE).isdigit() or words[-1].strip(EDGE).isdigit()) else ""
+
+
 def is_head(d: dict, heads: list[str]) -> bool:
     """Words only the checker has that are the running head, which is left out of the book anyway."""
     said = letters([w for w in d["second"] if not any(c.isdigit() for c in w)])
     return len(said) > 5 and sum(fuzz.ratio(said, h) > 84 for h in heads) >= 4
+
+
+def without_head(d: dict, tops: list[str]) -> None:
+    """The judge was shown two rows, and the upper one is the running head: 'THE OUTWARD SENSES 159 favour' is 'favour'."""
+    if d.get("answer") not in ("second", "neither") or not d["first"]:
+        return
+    words = d["second"] if d["answer"] == "second" else d["text"].split()
+    for top in tops:
+        for k in range(2, len(words)):
+            if len(top) > 5 and letters(words[:k]) == top and not letters(d["first"]).startswith(top[:5]):
+                rest = " ".join(words[k:])
+                d.update(answer="neither" if d["answer"] == "neither" else "first")
+                d["text"] = rest if d["answer"] == "neither" else ""
+                return
+
+
+def only_marks(d: dict, lines: list[dict], new: list[str]) -> bool:
+    """Whether the answer differs from the text only by the numbers of notes, which stand there already as marks."""
+    if not any(c.isdigit() for w in new for c in w):
+        return False
+    flat = [(li, ti, t) for li, ln in enumerate(lines) for ti, t in enumerate(ln["tokens"])]
+    at = {(li, ti): i for i, (li, ti, _) in enumerate(flat)}
+    if d["at"]:
+        i, j = at[tuple(d["at"][0])], at[tuple(d["at"][-1])] + 1
+    elif d["after"] and tuple(d["after"]) in at:
+        i = j = at[tuple(d["after"])] + 1
+        if j < len(flat) and flat[j][0] == d["after"][0]:  # inside a line a number may have been taken for a mark
+            return False
+    else:
+        return False
+    first = i - 1 if i and "ref" in flat[i - 1][2] else i
+    last = j + 1 if j < len(flat) and "ref" in flat[j][2] else j
+    said = letters(new)
+    return any(
+        any("ref" in t for _, _, t in flat[a:b]) and letters([t.get("ref") or t["t"] for _, _, t in flat[a:b]]) == said
+        for a in {first, i}
+        for b in {last, j}
+    )
 
 
 def long_gap(d: dict) -> bool:
@@ -233,8 +278,10 @@ def settle(book: Book, ctx: Context) -> None:
             pool.shutdown(wait=True, cancel_futures=True)
             raise
 
-    for r in aligned.values():
+    for n, r in aligned.items():
+        tops = [top_row(book.reading(k, n)) for k in ("second", "third")]
         for d in r["diffs"]:
+            without_head(d, tops)
             if d.get("answer") == "neither" and not plausible(d):
                 d.update(answer="none", text="")
             if deletes(d):
@@ -472,6 +519,12 @@ def apply(r: dict, old: bool) -> None:
         if answer in ("second", "neither"):
             new = [w for w in (d["second"] if answer == "second" else [x["t"] for x in parse_line(d["text"]) if "t" in x]) if w]
             d["was"] = d["first"]
+            if only_marks(d, r["lines"], new):
+                d["dup"] = True
+                for t in tokens:
+                    t["s"] = "settled"
+                d["used"] = " ".join(t["t"] for t in tokens if t["t"])
+                continue
             mark_only = bool(tokens) and not letters(
                 [t["t"] for t in tokens]
             )  # a ditto mark or a dash, which the judge was told to ignore

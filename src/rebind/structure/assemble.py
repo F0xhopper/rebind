@@ -160,6 +160,63 @@ def notes_within(lines: list[Line]) -> None:
                 first.add(mark)
 
 
+JOINED = {"ae": "æ", "oe": "œ", "Ae": "Æ", "Oe": "Œ", "AE": "Æ", "OE": "Œ"}
+
+
+def ligatures(pages: dict[int, list[Line]]) -> None:
+    """A book that prints æ and œ prints them on every page: 'quaeritis' on one is 'quæritis', as on the others."""
+    tokens = [t for lines in pages.values() for ln in lines for t in ln.tokens if "t" in t]
+    have = collections.Counter(w.lower() for t in tokens for w in re.findall(r"[^\W\d_]*[æœÆŒ][^\W\d_]*", t["t"]))
+    whole = sum(have.values()) >= 30  # enough Latin to tell what the printer does
+    lone: list[tuple[dict, re.Match]] = []
+    for t in tokens:
+        for m in reversed(list(re.finditer(r"[^\W\d_]*(?:ae|oe|AE|OE|Ae|Oe)[^\W\d_]*", t["t"]))):
+            w = m.group(0)
+            latin = re.search(r"ae$|^quae|^prae|^cael|^coel|^saec|^daem|^poen", w, re.I) and not known(w.lower())
+            if have[re.sub("ae", "æ", re.sub("oe", "œ", w.lower()))] or whole and latin:
+                lone.append((t, m))
+    if len(lone) > 0.5 * sum(have.values()):  # the book has both
+        return
+    for t, m in lone:
+        t["t"] = t["t"][: m.start()] + re.sub("ae|oe|AE|OE|Ae|Oe", lambda x: JOINED[x.group(0)], m.group(0)) + t["t"][m.end() :]
+
+
+CITED = re.compile(r"^(?:chs?|bk|pt|vol|lib|cap|M|p|pp)[.,]$")
+
+
+def cited_titles(pages: dict[int, list[Line]]) -> None:
+    """A title cited in the notes again and again in italics ('Life, ch. xi.') is in italics where the reader missed them too."""
+    slanted: collections.Counter[tuple[str, ...]] = collections.Counter()
+    plain: list[tuple[tuple[str, ...], list[dict]]] = []
+    for lines in pages.values():
+        for ln in lines:
+            for a, b in zip(ln.tokens, ln.tokens[1:], strict=False):
+                if a.get("t", "").lower() == "i." and b.get("t", "").startswith("e.") and (a.get("i") or b.get("i")):
+                    a["i"] = b["i"] = True
+            if ln.label != "footnote":
+                continue
+            words = [t for t in ln.tokens if "t" in t]
+            for i, t in enumerate(words):
+                if not CITED.match(t["t"]) or not i:
+                    continue
+                k = i
+                while k and i - k < 5 and words[k - 1].get("i"):
+                    k -= 1
+                if k < i:
+                    slanted[tuple(key(x["t"]) for x in words[k:i])] += 1
+                else:
+                    plain += [
+                        (tuple(key(x["t"]) for x in words[k:i]), words[k:i])
+                        for k in range(max(0, i - 4), i)
+                        if words[k]["t"][:1].isupper()
+                    ]
+    against = collections.Counter(name for name, _ in plain)
+    for name, words in plain:
+        if slanted[name] >= 3 and slanted[name] > against[name]:
+            for t in words:
+                t["i"] = True
+
+
 def stanza_numbers(lines: list[Line]) -> None:
     """A raised number that opens a line of verse, with no such note on the page, is the number of the stanza."""
     feet = {x.tokens[0].get("ref") for x in lines if x.label == "footnote" and x.tokens}
@@ -278,6 +335,8 @@ class Assembler:
         )
         usual = max(seen, key=lambda k: seen[k] + seen[round(k + 0.1, 1)] + seen[round(k - 0.1, 1)], default=1.2)
         self.indent = min(0.75, max(0.45, 0.62 * usual))
+        ligatures(self.pages)
+        cited_titles(self.pages)
         self.vocabulary()
         for n, lines in self.pages.items():  # a line-end hyphen the reader kept inside a word, decided like any other
             for ln in lines:
@@ -749,6 +808,8 @@ class Assembler:
         last = next((t["t"] for t in reversed(note["tokens"]) if "t" in t), "")
         if last.endswith("-"):
             return False
+        if above.page == ln.page and above.short < 0.5 and above.indent < 1 and re.search(r"\w$", last):
+            return False  # the line above is full and its sentence goes on
         if POINT.match(ln.tokens[0].get("t", "")) and ln.indent > 0.5:
             return True
         if POINT.match(above.tokens[0].get("t", "")) and ln.indent > above.indent + 1:  # a point that runs over its line

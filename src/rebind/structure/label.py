@@ -184,7 +184,9 @@ def numbered_heads(pages: dict[int, list[Line]]) -> None:
                 continue
             value = int(m.group(2)) if m.group(2).isdigit() else roman_value(m.group(2))
             found.setdefault(word, []).append((n, i, value))
-    for word, places in found.items():
+    for word, everywhere in found.items():
+        on = collections.Counter(n for n, _, _ in everywhere)
+        places = [p for p in everywhere if on[p[0]] <= 5]  # more than that on a page is a list of contents
         rising = sum(b[2] == a[2] + 1 for a, b in zip(places, places[1:], strict=False))
         if len(places) < 4 or rising < 0.7 * (len(places) - 1) or loose.get(word, 0) > 0.2 * len(places):
             continue
@@ -219,6 +221,9 @@ def settled(lines: list[Line]) -> None:
         if a.label == "verse" and b.label in ("verse", "body") and b.indent > a.indent + 1.5 and b.gap < 1.5 and a.why != TURN:
             if words <= 3 and b.text[:1].islower() or words <= 2 and not re.search(r"[.,;:!?][\"'”’)]*$", a.text):
                 b.label, b.why = "verse", TURN
+        lone = words == 1 and b.text[:1].islower() and a.text[:1].isupper() and not re.search(r"[.,;:!?—][\"'”’)]*$", a.text)
+        if a.label == b.label == "verse" and lone and a.col == b.col and b.gap < 1.7 and a.why != TURN:
+            b.label, b.why = "verse", TURN  # beside a large first letter, where the line above is set in as well
     for a, b in zip(lines, lines[1:], strict=False):
         if a.label in heads and b.label in heads[:2] and a.bold and b.bold and a.caps == b.caps and a.col == b.col:
             if b.gap < 1.3 and not FINISHED.search(a.text):
