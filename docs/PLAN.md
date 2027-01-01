@@ -10,10 +10,10 @@ The library, the worker, the API and the command line work. Four books have been
 
 | Book | Kind | Words | Both readings agreed | Spent | Left to review |
 |---|---|---|---|---|---|
-| Chesterton, *St. Francis of Assisi*, 1923 | Plain modern prose, 200 images | 45,217 | 99.7% | $0.59 | 0 |
-| Farmer, *Essay on the Learning of Shakespeare*, 1767 | Long s, footnotes, 70 images | 10,759 | 98.0% | $1.05 | 8 |
-| Evans, *Bradwell: Ancient and Modern*, 1912 | Two columns, portraits, lists, worn type, 164 images | 101,865 | 99.1% | $4.68 | 189 |
-| Aquinas, *Concerning Being and Essence*, tr. Leckie, 1937 | Numbered lists, long footnotes, Latin, 104 images | 24,914 | 99.5% | $0.36 | 4 |
+| Chesterton, *St. Francis of Assisi*, 1923 | Plain modern prose, 200 images | 45,217 | 99.7% | $0.61 | 0 |
+| Farmer, *Essay on the Learning of Shakespeare*, 1767 | Long s, footnotes, 70 images | 10,759 | 98.0% | $1.18 | 13 |
+| Evans, *Bradwell: Ancient and Modern*, 1912 | Two columns, portraits, lists, worn type, 164 images | 101,865 | 99.1% | $4.93 | 194 |
+| Aquinas, *Concerning Being and Essence*, tr. Leckie, 1937 | Numbered lists, long footnotes, Latin, 104 images | 24,914 | 99.5% | $0.45 | 9 |
 
 The fourth is still in copyright in the United States, so it was a private test and none of its text is kept here. All four pass EPUBCheck with no errors or warnings. Agreement between the readings is not the same as accuracy. Only the first book has been compared with a separate checked text: 0.14% of words differed.
 
@@ -39,6 +39,12 @@ In round 3 the reading order was right on all 13 pages. Five punctuation marks w
 - Line-end hyphens in names are joined unless the book or a word list says otherwise. This also corrected ten words in the older books.
 
 Still wrong: the level of an indented list entry is not shown, and italics sometimes take in the bracket or comma beside them.
+
+**The last check.** Every finished page is now compared with its scan by Haiku, which may only report faults. It costs about $0.50 for 400 pages. A fault is mended only with a second witness: for the layout, a printed line that begins at the very words it names; for a word or italics, Sonnet looking at that strip. Mended pages are checked again, and a mend that did not help is taken back. The rest goes to review.
+
+- On 45 pages with a fault put in on purpose it reported 36: all 20 with missing, wrong or misplaced words, and 16 of the 25 with a fault of layout or italics. On 56 pages left alone it spoke of 5.
+- It mended 56 places in *Bradwell*, mostly verse and list entries run together, and restored the book's last page: a poem that had been left out because the page also holds a drawing. It mended 5 in Aquinas and 2 in the *Essay*, one of them a wrong word ("Te" for "Ye"). In *St. Francis* it found nothing.
+- It took two of the printer's own mistakes for ours ("occasion of the occasion"). Sonnet refused to change them, which is why one witness is not enough.
 
 **Layout.** All 135 text pages of *Bradwell* were labelled line by line by a model to make an answer key. Line faults fell from 3,119 to 676 of 15,955. The rules were written with that key in view, so a new book will do worse. What is left is mostly list entries taken for prose (about 240 lines), verse (85), and amounts lists shown as pictures.
 

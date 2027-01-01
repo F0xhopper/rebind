@@ -20,6 +20,15 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}.item{margin:1.4rem 0;pa
 code{font-size:.8rem;background:color-mix(in srgb,var(--ink) 8%,transparent);padding:.1rem .3rem;word-break:break-all}details{margin:.6rem 0}summary{cursor:pointer}.big{font-size:1.25rem;margin:1rem 0}"""
 
 
+LABEL_FOR = {
+    "verse": "verse",
+    "heading_lost": "section_heading",
+    "heading_false": "body",
+    "note_false": "body",
+    "note_lost": "footnote",
+}
+
+
 def cut(book: Book, n: int, strip: list[int] | None, box: list[int] | None, width: int = 760) -> str:
     """A picture of the place in question, with the doubtful words outlined."""
     with Image.open(book.image(n)) as im:
@@ -68,6 +77,14 @@ def html(book: Book, r: dict) -> str:
         + "".join(f"<tr><td>{x}<td class=n>{n:,}<td class=n>{pct(n, w['total'])}" for x, n in rows)
         + "</table>"
     )
+    last = r["last_check"]
+    if last["pages"]:
+        out.append(
+            f"<p>At the end, {last['pages']} finished pages were compared with their scans, and {len(last['mended'])} faults found there were "
+            "mended. Each mend needed a second witness. What could not be mended is in the list below.</p>"
+        )
+    else:
+        out.append("<p>The finished pages were <b>not</b> compared with their scans.</p>")
     if au["lines"]:
         out.append(
             f"<p>Two readers can make the same mistake, so {au['lines']} lines they agreed on ({au['words']} words) were read a third time. "
@@ -100,6 +117,10 @@ def html(book: Book, r: dict) -> str:
                 row = f"{i['page']}\t{b}\tlabel\t{i['now']}\tbody\t"
             elif i["kind"] in ("broken_paragraph", "join"):
                 row = f"{i['page']}\t{b}\tjoin\t-\t-\t"
+            elif i["kind"] == "last_check" and i.get("box") and i["fault"] in ("split", "join"):
+                row = f"{i['page']}\t{b}\t{i['fault']}\t-\t-\t"
+            elif i["kind"] == "last_check" and i.get("box") and i["fault"] in LABEL_FOR:
+                row = f"{i['page']}\t{b}\tlabel\t-\t{LABEL_FOR[i['fault']]}\t"
             else:
                 row = ""
             if i.get("text"):

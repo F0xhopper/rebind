@@ -144,6 +144,13 @@ class Assembler:
         self.scope = in_scope(book)
         self.title_page = next((p["n"] for p in self.scope if p["kind"] == "title"), 0)
         self.fixes = corrections.load(book)
+        decided = [c for c in self.fixes if c.box]  # a person's decision stands over what the last check mended
+        self.fixes += [
+            m
+            for p in (book.read_json("proof", "pages.json") or {}).values()
+            for m in (corrections.Correction(**c) for c in p.get("mends", []))
+            if not any(c.page == m.page and c.box and m.box and corrections.overlap(c.box, m.box) > 0.5 for c in decided)
+        ]
         self.details = dict(book.details)
         self.issues: list[dict] = []
         self.hyphens: list[dict] = []
@@ -239,6 +246,7 @@ class Assembler:
                 ]
                 same = [x for x in hit if key(x[1]["t"]) in {key(w) for w in c.was.split()}]
                 hit = same or hit
+                mended = c.note.startswith("the last check")
                 if m := re.search(r"item:([0-9a-f]{10})", c.note):
                     self.human.add(m.group(1))
                 if not hit and not c.was and c.now:
@@ -249,16 +257,22 @@ class Assembler:
                         "correction_lost", page, c.box, f"The correction '{c.was}' to '{c.now}' no longer finds its place.", 3
                     )
                     continue
-                hit[0][1].update(t=c.now, s="human")
-                for _, t in hit[1:]:
-                    t.update(t="", s="human")
-                self.human |= {t["d"] for _, t in hit if "d" in t}
+                for k, (_, t) in enumerate(hit):
+                    t.update(t="" if k else c.now, s="settled" if mended else "human")
+                if not mended:
+                    self.human |= {t["d"] for _, t in hit if "d" in t}
                 for ln, _ in hit:
                     ln.tokens = [t for t in ln.tokens if "ref" in t or t["t"]]
+            elif c.action == "italic":
+                for ln in lines:
+                    for t in ln.tokens:
+                        if "t" in t and t.get("box") and corrections.overlap(t["box"], place) > 0.5:
+                            t["i"] = c.now == "yes"
             elif c.action == "label":
                 for ln in lines:
                     if corrections.overlap(ln.box, place) > 0.5:
-                        ln.label, ln.why = ("running_head" if c.now == "remove" else c.now), "a person"
+                        ln.label = "running_head" if c.now == "remove" else c.now
+                        ln.why = "the last check" if c.note.startswith("the last check") else "a person"
             elif c.action == "metadata" and c.was in self.details:
                 self.details[c.was] = c.now
 
@@ -371,7 +385,10 @@ class Assembler:
 
     def fix(self, action: str, ln: Line, first_on_page: bool) -> bool:
         return any(
-            c.action == action and c.page == ln.page and (corrections.overlap(ln.box, c.box) > 0.5 if c.box else first_on_page)
+            c.action == action
+            and c.page == ln.page
+            and (corrections.overlap(ln.box, c.box) > 0.5 if c.box else first_on_page)
+            and not (ln.label == "verse" and c.note.startswith("the last check"))  # each line of verse stands alone already
             for c in self.fixes
         )
 
@@ -543,6 +560,8 @@ class Assembler:
                 start = self.starts(ln, before, para, label, body_seen == 0)
                 if label == "entry":
                     start = ln.why != CARRIES_ON
+                    if self.fix("split", ln, False) or self.fix("join", ln, False):
+                        start = self.fix("split", ln, False)
                     if not start and before and para and before.short > 3 and re.match(r"\([A-Z]", ln.text):
                         said = next((t["t"] for t in reversed(para["tokens"]) if "t" in t), "")
                         if TERMINAL.search(said) and ln.short < 1:  # a remark under the list, not the end of its last entry

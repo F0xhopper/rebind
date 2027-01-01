@@ -135,6 +135,8 @@ Events are `state`, `stage`, `progress`, `note` and `built`, each with its numbe
 
 `kind` is `word`, `missing`, `unsupported` or `garbled` for doubts about words; `label`, `broken_paragraph`, `note_mark`, `note_alone`, `table`, `sideways`, `drawing`, `contents`, `short_chapter`, `empty_page`, `labels_unchecked` or `no_text` for doubts about structure; `correction_lost` when an earlier correction no longer finds its place.
 
+`last_check` is a fault found by comparing the finished page with its scan that could not be mended. Its `fault` says which: `missing_text`, `extra_text`, `wrong_word`, `wrong_order`, `split`, `join`, `verse`, `heading_lost`, `heading_false`, `note_false`, `note_lost` or `italics`. What was mended is in the report, under `last_check`.
+
 ```json
 GET /v1/books/francis/review
 {
@@ -152,7 +154,7 @@ POST /v1/books/francis/review/070ca7db9f
 { "decision": "text", "text": "aeviternum", "note": "checked against scan" }
 ```
 
-`decision` is `accept` (keep what was used), `text`, `label`, `join` or `split`. A correction to structure that no item asked for goes to `/corrections`, where `action` is `text`, `label`, `join`, `split`, `hyphen`, `metadata` or `accept`:
+`decision` is `accept` (keep what was used), `text`, `label`, `join` or `split`. A correction to structure that no item asked for goes to `/corrections`, where `action` is `text`, `italic` (`now` is `yes` or `no`), `label`, `join`, `split`, `hyphen`, `metadata` or `accept`:
 
 ```json
 { "page": 84, "box": [402, 310, 1290, 356], "action": "label", "now": "section_heading" }

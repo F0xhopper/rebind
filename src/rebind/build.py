@@ -14,6 +14,7 @@ from .epub import check
 from .epub.write import Writer
 from .errors import DetailsNotConfirmed
 from .ingest import collect
+from .proof import proof
 from .read import prepare, read
 from .reconcile.settle import settle
 from .report import data, page
@@ -21,7 +22,7 @@ from .structure.assemble import assemble
 from .structure.details import complete
 from .structure.label import label
 
-STAGES = ("collect", "prepare", "read", "settle", "label", "build")
+STAGES = ("collect", "prepare", "read", "settle", "label", "proof", "build")
 
 
 def slug(details: dict) -> str:
@@ -32,10 +33,21 @@ def slug(details: dict) -> str:
 
 def run(book: Book, ctx: Context) -> dict:
     """From a source to a finished book. Each stage picks up where it stopped."""
-    for name, stage in (("collect", collect), ("prepare", prepare), ("read", read), ("settle", settle), ("label", label)):
+    for name, stage in (
+        ("collect", collect),
+        ("prepare", prepare),
+        ("read", read),
+        ("settle", settle),
+        ("label", label),
+        ("proof", proof),
+    ):
         ctx.check_cancelled()
         book.event("stage", stage=name)
         stage(book, ctx)
+    book.event("stage", stage="proof")
+    if proof(book, ctx):  # a page taken for a picture has text on it: read it, then check it
+        for stage in (read, settle, label, proof):
+            stage(book, ctx)
     return build(book, ctx)
 
 

@@ -8,7 +8,7 @@ from .book import Book, write_atomic
 from .errors import RebindError
 
 HEADER = ["page", "box", "action", "was", "now", "note"]
-ACTIONS = {"text", "label", "join", "split", "hyphen", "metadata", "accept"}
+ACTIONS = {"text", "italic", "label", "join", "split", "hyphen", "metadata", "accept"}
 LABELS = {
     "body",
     "chapter_heading",
@@ -65,7 +65,7 @@ def check(c: Correction, pages: int) -> Correction:
         raise RebindError(f"Unknown correction '{c.action}'. Use one of: {', '.join(sorted(ACTIONS))}.")
     if c.action not in ("metadata", "accept") and not (c.page and 1 <= c.page <= pages):
         raise RebindError("The correction needs the number of a page in this book.")
-    if c.action in ("text", "label", "hyphen") and not c.box:
+    if c.action in ("text", "italic", "label", "hyphen") and not c.box:
         raise RebindError(f"A '{c.action}' correction needs a box.")
     if c.box is not None and (len(c.box) != 4 or c.box[2] <= c.box[0] or c.box[3] <= c.box[1]):
         raise RebindError("A box is four numbers: left, top, right, bottom.")
@@ -73,6 +73,8 @@ def check(c: Correction, pages: int) -> Correction:
         raise RebindError(f"Unknown label '{c.now}'. Use one of: {', '.join(sorted(LABELS))}.")
     if c.action == "hyphen" and c.now not in ("join", "keep"):
         raise RebindError("A hyphen correction says 'join' or 'keep'.")
+    if c.action == "italic" and c.now not in ("yes", "no"):
+        raise RebindError("An italic correction says 'yes' or 'no'.")
     return c
 
 

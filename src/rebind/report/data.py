@@ -10,6 +10,7 @@ from typing import Any
 
 from .. import __version__, corrections
 from ..book import Book
+from ..proof import mends, open_items
 from ..structure.assemble import Assembler
 from ..structure.label import NO_TEXT
 from ..text import key
@@ -59,6 +60,10 @@ def context_of(t: dict, d: dict) -> tuple[str, str]:
 def review_items(a: Assembler) -> list[dict]:
     """Everything a person should look at, riskiest first. Settling one writes a row in the corrections file."""
     out = [{**i, "risk": CHANGED if i["kind"] == "correction_lost" else STRUCTURE} for i in a.issues]
+    words = ("missing_text", "extra_text", "wrong_word", "wrong_order")
+    for i in open_items(a.book, a.pages, a.printed):
+        if i["id"] not in a.accepted:
+            out.append({**i, "risk": CHANGED if i["fault"] in words else STRUCTURE})
     lists = [i for i in out if i["kind"] == "contents"]
     if (
         len(lists) > 10
@@ -229,6 +234,10 @@ def make(a: Assembler, checks: dict, files: dict[str, str]) -> dict[str, Any]:
         "joins": a.joins,
         "hyphens": a.hyphens,
         "corrections": len(corrections.load(book)),
+        "last_check": {
+            "pages": len(book.read_json("proof", "pages.json") or {}),
+            "mended": [{"page": c.page, "what": c.action, "was": c.was, "now": c.now} for c in mends(book)],
+        },
         "validation": checks,
         "files": files,
         "engines": {

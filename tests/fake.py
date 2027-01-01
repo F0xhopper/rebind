@@ -12,6 +12,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 import rebind
+from rebind import proof
 from rebind.engines import apple, claude, kraken, rapid
 from rebind.errors import ProviderCredit
 
@@ -150,6 +151,7 @@ class Engines:
         self.unread: set[int] = set()
         self.credit_after: int | None = None
         self.judge = None
+        self.faults: dict[int, list[dict]] = {}  # what the last check reports, while the book has those words
         self.slow = 0.0
         self.lock = threading.Lock()
 
@@ -234,6 +236,15 @@ def install(patch) -> Engines:
                 )
             save(n, {"engine": "kraken", "model": model, "lines": lines})
 
+    def proofread(ctx, n, text, model="", effort=""):
+        e.paid(ctx, f"proof {n}", 0.001)
+        return [dict(f) for f in e.faults.get(n, []) if f["ebook"] in text]
+
+    def no_network():
+        raise AssertionError("a test tried to reach the real service")
+
+    patch(proof, "proofread", proofread)
+    patch(claude, "client", no_network)
     for name, fn in (
         ("read_page", read_page),
         ("page_kind", page_kind),
