@@ -23,7 +23,7 @@ ITEM = re.compile(r"^(?:(?:[„〃]|,,)\s?\S|\d{4}(?:\s*\(about\))?\.?\s?[—–
 POINT = re.compile(r"\((?:\d{1,2}|[a-z]{1,4})\)$")
 TERMINAL = re.compile(r"[.!?:][\"'”’)\]]*$")
 HEADS = {"chapter_heading": 1, "section_heading": 2, "sub_heading": 3}
-APART = {"quote", "verse", "epigraph", "attribution", "ending", "caption", "table", "margin", "entry"}
+APART = {"quote", "verse", "epigraph", "attribution", "ending", "caption", "table", "margin", "entry", "inscription"}
 TYPES = (
     ("preface", r"preface"),
     ("foreword", r"foreword"),
@@ -401,6 +401,7 @@ class Assembler:
                     ln.label, ln.why, ln.size, ln.indent, ln.short, ln.gap = (
                         x[k] for k in ("label", "why", "size", "indent", "short", "gap")
                     )
+                    ln.starts = x.get("starts")
         for c in self.fixes:
             lines, place, page = self.pages.get(c.page or 0, []), c.box or [0, 0, 0, 0], c.page or 0
             if c.action == "text":
@@ -592,7 +593,7 @@ class Assembler:
                 continue
             if kind == "text" and n < self.title_page and sum(len(ln.text.split()) for ln in lines) < 12:
                 continue  # a library's or a scanner's own notice before the title page
-            if kind in ("dedication", "epigraph") and any(ln.label == "body" for ln in lines):
+            if kind in ("dedication", "epigraph") and any(ln.label in ("body", "inscription") for ln in lines):
                 self.section(kind, "")
                 para = None
             if kind == "index":
@@ -778,6 +779,8 @@ class Assembler:
                     )
                 if label == "verse":
                     para["lines"].append({"tokens": mark + tokens, "indent": ln.indent})
+                elif label == "inscription":
+                    para["tokens"] += [*([{"br": True}] if para["tokens"] else []), *mark, *tokens]
                 elif mark and para["tokens"]:
                     first = next((i for i, t in enumerate(tokens) if "t" in t), 0)
                     last = next((t for t in reversed(para["tokens"]) if "t" in t), None)
@@ -848,6 +851,8 @@ class Assembler:
         if self.fix("join", ln, top):
             return False
         if label == "verse":
+            if ln.starts is not None:
+                return ln.starts
             beside = before.page == ln.page and before.col == ln.col and jumps(before, ln)  # back up, to the verse alongside
             if (ln.page, ln.id) in self.stanzas:
                 return self.stanzas[ln.page, ln.id]
@@ -855,11 +860,13 @@ class Assembler:
                 return True
             ends = bool(re.search(r"[.!?:;][\"'”’)\]]*$", before.text))
             return not top and (ln.gap > (1.45 if ends else 2) or beside)
-        if label in ("epigraph", "summary", "attribution", "ending", "caption"):
-            return False
+        if label in ("epigraph", "summary", "attribution", "ending", "caption", "inscription"):
+            return label == "attribution" and before.page != ln.page
         last = next((t["t"] for t in reversed(para["tokens"]) if "t" in t), "")
         if last.endswith("-") and not last.endswith("--") and not last.endswith("—"):
             return False
+        if label == "body" and ln.starts is False and before.page == ln.page and before.short < 3:
+            return False  # no short last line above it, and seen on the page to carry on
         ended = bool(TERMINAL.search(last))
         narrow = before.page == ln.page and before.short > 4 and abs(before.short - ln.short) < 1 and not jumps(before, ln)
         if not ended and narrow or last.endswith(":") and ln.text[:1].islower():

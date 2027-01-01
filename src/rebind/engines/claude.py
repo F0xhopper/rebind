@@ -262,28 +262,3 @@ def page_kind(ctx: Context, path: Path, n: int, total: int) -> dict:
             except json.JSONDecodeError:
                 continue
     return {"kind": "text", **dict.fromkeys(KIND_FIELDS, "")}
-
-
-def label(ctx: Context, prompt: str, ids: list[str], labels: list[str]) -> dict[str, str]:
-    """A label for each line identifier. Identifiers and labels are all it can return, so it cannot change a word."""
-    fmt = schema(
-        {
-            "lines": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {"id": {"type": "string"}, "label": {"type": "string", "enum": [*labels, "unknown"]}},
-                    "required": ["id", "label"],
-                    "additionalProperties": False,
-                },
-            }
-        }
-    )
-    r = ask(ctx, SONNET, [{"type": "text", "text": prompt}], "label lines", max_tokens=16000, effort="medium", hold=0.15, fmt=fmt)
-    if not r.whole:
-        return {}
-    try:
-        known = set(ids)
-        return {x["id"]: x["label"] for x in json.loads(r.text)["lines"] if x["id"] in known}
-    except (json.JSONDecodeError, KeyError):
-        return {}

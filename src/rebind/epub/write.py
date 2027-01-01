@@ -185,6 +185,7 @@ class Writer:
         named = s["title"]
         menu = f"{named}: {s['listed']}" if s.get("listed") else named
         first_entry = len(self.toc)
+        said = [b["text"] for b in s["blocks"] if b["type"] == "heading"]
         for k, b in enumerate(s["blocks"]):
             kind = b["type"]
             if kind == "heading":
@@ -200,7 +201,7 @@ class Writer:
                     out.append(f'<h{n + 1} id="{ident}">{marks}{esc(b["text"])}{refs}</h{n + 1}>')
                 if n == 1 and level1 and named.endswith(b["text"]):
                     continue
-                if b["text"]:
+                if b["text"] and not (n > 2 and said.count(b["text"]) > 1):  # "Elected", under every year, leads nowhere
                     self.toc.append(
                         (
                             n,
@@ -223,6 +224,8 @@ class Writer:
                 )
             elif kind in ("attribution", "caption", "margin", "entry", "ending", "summary"):
                 out.append(f'<p class="{kind}">{self.tokens(b["tokens"], where)}</p>')
+            elif kind == "inscription":
+                out.append(f'<p class="{kind}">{self.tokens(b["tokens"], where).replace("</p><p>", "<br/>")}</p>')
             else:
                 after = k == 0 or s["blocks"][k - 1]["type"] in ("heading", "summary", "verse", "quote")
                 body = self.tokens(b["tokens"], where)

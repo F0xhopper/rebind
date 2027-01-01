@@ -3,44 +3,22 @@
 from __future__ import annotations
 
 import collections
-import concurrent.futures as cf
 import re
 import statistics
-import threading
 from collections.abc import Iterable
 from dataclasses import dataclass
 
 from rapidfuzz import fuzz
 
-from ..book import Book, digest
+from ..book import Book
 from ..context import Context
-from ..engines import claude
 from ..read import NOT_READ, in_scope, is_old, offline
 from ..text import EDGE, is_number, key, letters, roman_value
-from . import pictures
+from . import look, pictures
+from .look import UNCHECKED
 from .measure import Line, book_shape, fill, find_gutter, load, set_columns, weigh
 from .passages import BARE, CAPITAL, FINISHED, HEADING, LEADER, REMOVED, TURN, entries, in_order, verses
 
-VERSION = 6
-MODEL_LABELS = [
-    "body",
-    "chapter_heading",
-    "section_heading",
-    "sub_heading",
-    "heading_continued",
-    "quote",
-    "verse",
-    "epigraph",
-    "attribution",
-    "caption",
-    "ornament",
-    "printer_line",
-    "running_head",
-    "page_number",
-    "signature_mark",
-    "catchword",
-    "footnote",
-]
 # lines whose words are not in the ebook as text: left out, shown as a picture, or made anew
 NO_TEXT = {
     "running_head",
@@ -53,7 +31,6 @@ NO_TEXT = {
     "title",
     "imprint",
 }
-GROUP = 130
 
 
 @dataclass
@@ -129,10 +106,9 @@ def label(book: Book, ctx: Context) -> None:
     asked = open_lines({n: pages[n] for n in running}) + [
         ln for n in scope if scope[n]["kind"] in ("dedication", "epigraph") for ln in pages[n] if ln.label == "body"
     ]
-    if asked and not offline(book):
-        ask_model(book, ctx, pages, scope, asked, printed)
-    else:
-        guess_all(pages, asked)
+    guess_all(pages, asked, earlier(book))
+    if not offline(book):
+        look.over(book, ctx, {n: pages[n] for n in scope if scope[n]["kind"] in ("text", "dedication", "epigraph")})
     numbered_heads({n: pages[n] for n in running})
     for n in running:
         settled(pages[n])
@@ -149,6 +125,7 @@ def label(book: Book, ctx: Context) -> None:
                 "indent": ln.indent,
                 "short": ln.short,
                 "gap": ln.gap,
+                "starts": ln.starts,
             }
             for ln in lines
         ]
@@ -725,17 +702,21 @@ def captions(lines: list[Line], drawn: list[list[int]]) -> None:
             bottom, taken, last = ln.box[3], taken + (not beside), ln
 
 
-UNCHECKED = "a rule, unchecked"
+def earlier(book: Book) -> dict[str, str]:
+    """What a model said of single lines, in books made before whole pages were looked at."""
+    saved = book.read_json("decisions", "labels.json", default={}) or {}
+    return {ident: said for answers in saved.values() for ident, said in answers.items() if said != "unknown"}
 
 
-def guess_all(pages: dict[int, list[Line]], asked: list[Line]) -> None:
-    """Labels from rules alone, when no model may be asked. Plain text unless something says otherwise."""
+def guess_all(pages: dict[int, list[Line]], asked: list[Line], said: dict[str, str]) -> None:
+    """Labels from rules alone. Plain text unless something says otherwise."""
     wanted = {id(ln) for ln in asked}
     for lines in pages.values():
         above: Line | None = None
         for ln in lines:
             if id(ln) in wanted:
-                ln.label, ln.why = guess_after(ln, above), UNCHECKED
+                known_as = said.get(f"{ln.page}.{ln.id}")
+                ln.label, ln.why = (known_as, "the model") if known_as else (guess_after(ln, above), UNCHECKED)
             if ln.label not in REMOVED:
                 above = ln
 
@@ -784,130 +765,3 @@ def guess_after(ln: Line, above: Line | None) -> str:
     if above is not None and above.col == ln.col and above.short < 1 and ln.gap < 1.3:
         return "body"  # the line above is full: this is the rest of it
     return "verse" if 1.2 < ln.indent < 9 and ln.short > 2.5 and ln.text[:1].isupper() and not ln.centred else "body"
-
-
-def guess(ln: Line) -> str:
-    if not any(c.isalnum() for c in ln.text):
-        return "ornament"
-    if HEADING.match(ln.text) and ln.short > 2 or (ln.centred or ln.caps) and ln.gap > 1.4 and len(ln.text) < 70:
-        return "chapter_heading"
-    return "verse" if ln.indent > 1.5 and ln.short > 3 else "quote" if ln.size < 0.92 else "body"
-
-
-PROMPT = """These are lines from a printed book, found by a program that could not tell what each one is. Give each line a label.
-
-Book: {title}, by {author}
-{contents}
-Labels:
-chapter_heading: the title or number of a chapter, or of a division as large as one (preface, introduction, part, appendix)
-section_heading, sub_heading: headings inside a chapter, one and two levels down
-heading_continued: a further line of the heading directly above it
-body: ordinary running text, including a paragraph that is merely indented or the short last line of one
-quote: a passage of prose set apart from the text; verse: a line of poetry; epigraph: a motto under a title
-attribution: the name or source under a quotation, letter or preface; caption: words belonging to a picture
-ornament: a printer's decoration; printer_line: the printer's name and address, as on the back of a title page; running_head: the title repeated at the top of a page; page_number; signature_mark: a \
-printer's letter or number at the foot; catchword: in old books, the first word of the next page, alone at the right of the foot; footnote: part of a note at the foot of the page
-unknown: you cannot tell. Use it rather than guess.
-
-For each line you get: its id, page image, position down the page (0 top, 1 foot), space above in line steps (1 is normal), indent and \
-distance from the right margin in ems, type size against the body (1 is normal), flags, and the text. Lines marked "-" are neighbours \
-for context and need no label.
-
-{lines}"""
-
-
-def ask_model(
-    book: Book, ctx: Context, pages: dict[int, list[Line]], scope: dict[int, dict], asked: list[Line], printed: dict[int, str]
-) -> None:
-    contents = [ln.text for n in scope if scope[n]["kind"] == "contents" for ln in pages[n]]
-    about = {
-        "title": book.details["title"] or "unknown",
-        "author": book.details["author"] or "unknown",
-        "contents": "Its printed table of contents:\n" + "\n".join(contents[:200]) + "\n" if contents else "",
-    }
-    wanted = {id(ln) for ln in asked}
-    groups: list[list[Line]] = [[]]
-    for n in sorted(pages):
-        here = [ln for ln in pages[n] if id(ln) in wanted]
-        if len(groups[-1]) + len(here) > GROUP and groups[-1]:
-            groups.append([])
-        groups[-1] += here
-    batches: list[tuple[str, str, dict[str, Line]]] = []
-    for group in (x for x in groups if x):
-        rows, ids, by_page = [], {}, collections.defaultdict(list)
-        for ln in group:
-            by_page[ln.page].append(ln)
-        for n, mine in by_page.items():
-            live = [ln for ln in pages[n] if ln.label == "body"]
-            show = set()
-            for ln in mine:
-                i = live.index(ln)
-                show |= {j for j in (i - 1, i, i + 1) if 0 <= j < len(live)}
-            for j in sorted(show):
-                ln = live[j]
-                if id(ln) in wanted:
-                    ident = f"{n}.{ln.id}"
-                    ids[ident] = ln
-                    flags = [
-                        f
-                        for f, on in (
-                            ("capitals", ln.caps),
-                            ("bold", ln.bold),
-                            ("centred", ln.centred),
-                            ("first on page", j == 0),
-                            ("italic", bool(ln.tokens) and all(t.get("i") for t in ln.tokens if "t" in t)),
-                        )
-                        if on
-                    ]
-                    rows.append(
-                        f"{ident} | p{n} | at {ln.at:.2f} | above {ln.gap} | indent {ln.indent} | right {ln.short} | size {ln.size} | "
-                        f"{', '.join(flags) or '-'} | {ln.text[:110]}"
-                    )
-                else:
-                    rows.append(f"- | p{n} | {ln.text[:60]}")
-        prompt = PROMPT.format(lines="\n".join(rows), **about)
-        batches.append((digest(VERSION, prompt, claude.SONNET), prompt, ids))
-
-    saved = book.read_json("decisions", "labels.json", default={})
-    lock = threading.Lock()
-
-    def fetch(batch: tuple[str, str, dict[str, Line]]) -> None:
-        k, prompt, ids = batch
-        ctx.check_cancelled()
-        got = claude.label(ctx, prompt, list(ids), MODEL_LABELS) or claude.label(ctx, prompt, list(ids), MODEL_LABELS)
-        if got:
-            with lock:
-                saved[k] = got
-                book.write_json(saved, "decisions", "labels.json")
-
-    if not ctx.free:
-        with cf.ThreadPoolExecutor(4) as pool:
-            for i, _ in enumerate(pool.map(fetch, [b for b in batches if b[0] not in saved])):
-                ctx.progress("label", i + 1, len(batches))
-    for k, _, ids in batches:
-        got = saved.get(k, {})
-        if ctx.free and not got:  # what was said before about the same lines still holds
-            got = {ident: lab for old in saved.values() for ident, lab in old.items()}
-            guess_all(pages, [ln for ident, ln in ids.items() if ident not in got])
-            ids = {ident: ln for ident, ln in ids.items() if ident in got}
-        for ident, ln in ids.items():
-            check_label(ln, got.get(ident, "unknown"))
-
-
-def check_label(ln: Line, said: str) -> None:
-    """A label the measurements contradict is not taken on trust."""
-    if said == "unknown":
-        ln.label, ln.why = guess(ln), "unsure"
-    elif (
-        said == "footnote"
-        and ln.at < 0.4
-        or said in ("running_head", "page_number")
-        and 0.25 < ln.at < 0.8
-        or said == "signature_mark"
-        and len(ln.text) > 20
-        or said == "ornament"
-        and len(key(ln.text)) > 6
-    ):
-        ln.label, ln.why = guess(ln), f"unsure: the model said {said}, which does not fit its place"
-    else:
-        ln.label, ln.why = said, "the model"

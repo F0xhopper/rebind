@@ -19,6 +19,7 @@ LABELS = {
     "verse",
     "epigraph",
     "attribution",
+    "inscription",
     "ending",
     "caption",
     "ornament",

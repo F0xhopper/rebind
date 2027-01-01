@@ -15,6 +15,7 @@ import rebind
 from rebind import build, proof
 from rebind.engines import apple, claude, kraken, rapid
 from rebind.errors import ProviderCredit
+from rebind.structure import look
 
 FONT = Path(rebind.__file__).parent / "cover" / "fonts" / "EBGaramond.ttf"
 W, H, LEFT, TOP, STEP, SIZE = 1000, 1500, 120, 190, 52, 36
@@ -206,18 +207,21 @@ def install(patch) -> Engines:
         e.paid(ctx, f"audit {n}", 0.001)
         return ""
 
-    def label(ctx, prompt, ids, labels):
-        e.paid(ctx, "label", 0.01)
-        out = {}
-        for m in re.finditer(r"^(\d+\.\w+) \| .* \| (.*)$", prompt, re.M):
-            t = m.group(2)
-            out[m.group(1)] = (
-                "chapter_heading"
-                if t.startswith("CHAPTER")
-                else "heading_continued"
-                if t in ("THE BRIDGE", "THE OAK")
-                else "body"
-            )
+    def look_at(ctx, n, lines, model="", effort=""):
+        e.paid(ctx, f"look at page {n}", 0.001)
+        out = []
+        for i, ln in enumerate(lines, 1):
+            title = ln.text in ("THE BRIDGE", "THE OAK")
+            if title and out and out[-1]["kind"] == "chapter_heading":
+                out[-1]["last"] = i
+            else:
+                head = ln.text.startswith("CHAPTER") or title
+                kind = (
+                    "chapter_heading"
+                    if head
+                    else {"verse": "verse", "table": "table", "entry": "list"}.get(ln.label, "paragraph")
+                )
+                out.append({"first": i, "last": i, "kind": kind, "continues": False})
         return out
 
     def read_pages(pages, model, save, check):
@@ -244,6 +248,7 @@ def install(patch) -> Engines:
         raise AssertionError("a test tried to reach the real service")
 
     patch(proof, "proofread", proofread)
+    patch(look, "ask", look_at)
     patch(build, "who_wrote", lambda *_: None)
     patch(claude, "client", no_network)
     for name, fn in (
@@ -251,7 +256,6 @@ def install(patch) -> Engines:
         ("page_kind", page_kind),
         ("settle", settle),
         ("read_strip", read_strip),
-        ("label", label),
     ):
         patch(claude, name, fn)
     patch(claude, "signed_in", lambda: None)

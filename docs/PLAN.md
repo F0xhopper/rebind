@@ -81,6 +81,14 @@ The faults of notes and structure in that table have since been mended, but no f
 - It mended 56 places in *Bradwell*, mostly verse and list entries run together, and restored the book's last page: a poem that had been left out because the page also holds a drawing. It mended 5 in Aquinas and 2 in the *Essay*, one of them a wrong word ("Te" for "Ye"). In *St. Francis* it found nothing.
 - It took two of the printer's own mistakes for ours ("occasion of the occasion"). Sonnet refused to change them, which is why one witness is not enough.
 
+**Looking at the page.** Until now no step of the layout saw the page: rules worked from measurements, and a model was sent the text of the lines they left open. Now Haiku is shown each page once with its lines numbered, and says which run of lines is a paragraph, heading, stanza, list entry, table or note (`structure/look.py`). It returns numbers and kinds only, so it cannot change a word, and an answer that leaves out a line is refused. The old question is gone.
+
+- What was seen decides between text, heading, verse, list and dedication. The rules keep running heads, page numbers, notes, clear paragraph breaks and how a page follows the one before, because there they were right and the model was not.
+- A list or a table is one thing: all of it text, or all of it a picture.
+- It was tried on 250 pages of seven books and changed 21. The changes were compared by eye in the output, and the doubtful ones with the scan. The first six books were used to write the rules for putting the two together. On the seventh, 51 pages of the 1759 *Essay*, it changed one page, for the better; one fault seen there on the first try led to one more rule.
+- It costs about $0.35 for 400 pages, less on the books tried than the question it replaces. Of *Bradwell* only three pages have been looked at in the final form, so its other lists are as they were.
+- `tools/compare_books.py` keeps the layout of every book in `work/` and shows each block that a change to the rules alters.
+
 **Layout.** All 135 text pages of *Bradwell* were labelled line by line by a model to make an answer key. Line faults fell from 3,119 to 676 of 15,955. The rules were written with that key in view, so a new book will do worse. What is left is mostly list entries taken for prose (about 240 lines), verse (85), and amounts lists shown as pictures.
 
 **Cost.** The amounts spent include tests, repeats and mistakes since fixed. The three unseen books cost $2.45 to $4.20 for 400 pages on their first run. From a fresh start the first three would now cost about $0.30, $0.70 and $2.50 to $3. Those are worked out from the number of questions now asked, not from fresh runs. *Bradwell* reached its cap with only 3 batches of headings and verse checked, so the rest were told apart by rules alone.
@@ -121,7 +129,7 @@ You give Rebind a scanned book. It gives back a finished ebook and tells you how
 - **In:** an Internet Archive link, a PDF, or a folder or ZIP of page images. Then library links (IIIF) and direct PDF links.
 - **Out:** an EPUB with a cover, title page, contents, chapters, linked footnotes, pictures and printed page numbers; Kindle and Kobo files made from it; and a report.
 - **Method.** Every page is read twice, by readers that fail in different ways. Claude Haiku reads the words. A conventional OCR engine reads them again and says where each one sits. Where they differ, Claude Sonnet chooses from the picture of that line. What is still unsure goes on a short list for you.
-- **Structure.** Position, size and repetition say what each line is: body, heading, footnote, running head. A model labels only what the rules leave open.
+- **Structure.** Position, size and repetition say what each line is: body, heading, footnote, running head. A model then looks at the page and decides between text, heading, verse and list.
 - **Rule above all others.** No model ever retypes or tidies the text.
 - **Shape.** A Python library, a worker that runs books, an HTTP API over it, and a small command line. A web page comes later and talks only to the API.
 - **Cost:** well under $1 for a clean modern book of 400 pages, and up to about $7 for a worn or crowded one (section 11).
@@ -327,7 +335,7 @@ It does two jobs: it catches misread words, and **its word boxes are the only so
 Every line gets one label: body, heading (with level), running head, page number, footnote, margin note, block quotation, verse, caption, table, signature mark, catchword, contents entry.
 
 - **Rules first.** Running heads and page numbers repeat in the same band across pages. Footnotes sit at the foot in smaller type, often under a rule or a gap. Signature marks and catchwords sit alone on the last line. Headings are centred, spaced or in capitals, with space around them.
-- **A model for what rules leave open.** Give it the lines of a chapter with their identifiers, sizes and positions, and ask for a label per identifier through a fixed schema. It returns identifiers and labels only, so it cannot change a word. "Unknown" is always an allowed answer and goes to review.
+- **A model that sees the page.** It is given the scan and the numbered lines, and returns runs of line numbers with a kind, through a fixed schema, so it cannot change a word. An answer that does not cover every line once is refused, and the rules stand.
 - **Guards on the labels.** Nothing is dropped as a running head unless it also repeats. Nothing is a footnote unless it is in the foot zone. A label the rules contradict goes to the review queue.
 - **What is removed.** Running heads, page numbers, signature marks and catchwords leave the text. Page numbers live on as invisible markers. Every removed line is listed on the structure page.
 - **What Rebind does not understand** goes in as a picture cut from the page and is listed in the report. A table is never squeezed into prose. Until step 7 this covers tables and margin notes; two-column books are refused with a message, and verse keeps its printed lines.
@@ -514,7 +522,7 @@ For 400 pages of ordinary length.
 | Haiku reads | $0.41 | $0.62 | measured on the test pages |
 | Second reading | $0 with Kraken or the Archive's text; $0.60 with Cloud Vision | $0 with Kraken | list price |
 | Sonnet settles | $0.70 to $2.20 | $0.70 to $2.20 | 0.26 cents a case measured; 0.7 to 2 cases a page |
-| Haiku labels the lines the rules leave open | about $0.10 | about $0.10 | calculated |
+| Haiku looks at the layout of each page | about $0.35 | about $0.35 | measured on 250 pages |
 | **Total** | **about $1.20 to $3.30** | **about $1.40 to $2.90** | |
 
 Worked out again from the three real books (section 0), for 400 images: about $0.60 for clean modern prose, $4 for old print with the long s, and $6 to $7 for worn print in two columns.

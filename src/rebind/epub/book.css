@@ -1,6 +1,6 @@
 /* Font, size, line height, colour and margins of the text belong to the reader, so none are set here. */
 p { margin: 0; text-indent: 1.2em; }
-p.first, blockquote p, .verse p, p.attribution, p.caption, p.margin, p.entry, aside.footnote p { text-indent: 0; }
+p.first, blockquote p, .verse p, p.attribution, p.caption, p.inscription, p.margin, p.entry, aside.footnote p { text-indent: 0; }
 h1, h2, h3, h4 { font-weight: normal; text-align: center; line-height: 1.25; margin: 1.6em 0 1em; text-indent: 0; hyphens: none; -webkit-hyphens: none; break-after: avoid; page-break-after: avoid; }
 h1 { font-size: 1.8em; }
 h2 { font-size: 1.45em; margin-top: 2.4em; margin-bottom: 1.4em; }
@@ -20,6 +20,7 @@ blockquote.epigraph i { font-style: normal; }
 .in3 { padding-left: 4.8em; }
 .in4 { padding-left: 6em; }
 p.attribution { text-align: right; margin: 0.4em 0 1em; }
+p.inscription { text-align: center; line-height: 1.7; margin: 1.5em 0; }
 p.ending { text-align: center; text-indent: 0; margin: 1.5em 0; letter-spacing: 0.08em; }
 p.summary { text-align: center; text-indent: 0; margin: 0 8% 1.2em; }
 p.caption { text-align: center; font-size: 0.9em; margin: 0.5em 0 1em; }

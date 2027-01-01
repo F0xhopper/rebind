@@ -30,6 +30,7 @@ class Line:
     why: str = ""
     text: str = field(default="")
     weight: float = 1.0  # thickness of the strokes against the page's usual line: headings in bold are 1.4 and over
+    starts: bool | None = None  # whether a block begins here, as seen on the page; None if nobody has looked
     col: int = 0  # 1 and 2 are the left and right columns; 0 runs across the page
 
     @property
