@@ -19,6 +19,7 @@ from ..read import NOT_READ, in_scope, is_old, offline
 from ..text import EDGE, is_number, key, letters, roman_value
 from . import pictures
 from .measure import Line, book_shape, fill, find_gutter, load, set_columns, weigh
+from .passages import BARE, HEADING, LEADER, REMOVED, entries, in_order, verses
 
 VERSION = 6
 MODEL_LABELS = [
@@ -52,12 +53,6 @@ NO_TEXT = {
     "title",
     "imprint",
 }
-REMOVED = {"running_head", "page_number", "signature_mark", "catchword", "ornament", "printer_line"}
-HEADING = re.compile(
-    r"^(chapter|book|part|section|lecture|letter|canto|act|scene|sermon|essay|appendix|volume)\b\.?\s*"
-    r"([ivxlcdm]+|\d+|the\s+\w+|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|last)?\b\.?",
-    re.I,
-)
 GROUP = 130
 
 
@@ -90,7 +85,7 @@ def sort_lines(book: Book, texts: dict[int, dict]) -> Sorted:
     for n in running:
         set_columns(pages[n], gutters[n])
         weigh(book.image(n), pages[n])
-    drawn = {n: pictures.find(book.image(n), pages[n], shape_step(pages[n]), gutters[n]) for n in running}
+    drawn = {n: pictures.find(book.image(n), pages[n], shape_step(pages[n])) for n in running}
     shape = book_shape({n: pages[n] for n in running} or pages)
     for n, lines in pages.items():
         fill(lines, shape, scope[n]["height"])
@@ -110,7 +105,9 @@ def sort_lines(book: Book, texts: dict[int, dict]) -> Sorted:
     printed = printed_numbers(pages, [p["n"] for p in in_scope(book)])
     for n in running:
         captions(pages[n], drawn[n])
+    in_order({n: pages[n] for n in running}, drawn, gutters, scope)
     entries({n: pages[n] for n in running})
+    verses({n: pages[n] for n in running})
     return Sorted(scope, pages, running, gutters, drawn, printed)
 
 
@@ -125,6 +122,8 @@ def label(book: Book, ctx: Context) -> None:
         ask_model(book, ctx, pages, scope, asked, printed)
     else:
         guess_all(pages, asked)
+    for n in running:
+        settled(pages[n])
     below_notes({n: pages[n] for n in running}, is_old(book))
     for n, lines in pages.items():
         rows = [
@@ -146,6 +145,14 @@ def label(book: Book, ctx: Context) -> None:
         )
     book.write_json({str(k): v for k, v in printed.items()}, "labels", "printed.json")
     ctx.progress("label", len(pages), len(pages))
+
+
+def settled(lines: list[Line]) -> None:
+    """A sentence does not turn from text into quotation halfway: a line that carries one on keeps the label it began with."""
+    for a, b in zip(lines, lines[1:], strict=False):
+        if {a.label, b.label} == {"body", "quote"} and a.col == b.col and abs(a.indent - b.indent) < 0.5 and b.gap < 1.5:
+            if a.short < 1.5 and not re.search(r"[.!?:][\"'”’)\]]*$", a.text):
+                b.label, b.why = a.label, "carries on the sentence above"
 
 
 def best_boxes(book: Book, n: int) -> dict:
@@ -171,6 +178,7 @@ def heads_and_numbers(pages: dict[int, list[Line]], title: str = "") -> None:
         round(ln.at / 0.02) for ln in tops.values() if ln.short > 0.5 or ln.caps or re.search(r"^\d|\d$", ln.text)
     )
     names = {n: skeleton(ln) for n, ln in tops.items()}
+    single: list[tuple[int, Line]] = []
     for n, ln in tops.items():
         name = names[n]
         if is_number(ln.text) or len(name) < 3 or len(ln.text) > 90:
@@ -183,17 +191,45 @@ def heads_and_numbers(pages: dict[int, list[Line]], title: str = "") -> None:
         in_band = sum(bands[round(ln.at / 0.02) + d] for d in (-1, 0, 1)) >= max(4, 0.25 * len(tops))
         numbered = bool(re.match(r"^\W*\d{1,3}\b", ln.text) or re.search(r"\b\d{1,3}\W*$", ln.text))
         titled = numbered and ln.at < 0.15 and (fuzz.ratio(name, title) >= 84 or len(alike) >= 1)
-        if titled or len(alike) >= 2 or (in_band and (len(alike) >= 1 or numbered) and ln.gap != 0 and len(ln.text) < 60):
+        below = next((x for x in pages[n][pages[n].index(ln) + 1 :] if x.label == "body"), None)
+        runs_on = (
+            below is not None
+            and not re.search(r"[.!?:][\"'”’)\]]*$|\d$", ln.text)
+            and below.text[:1].islower()
+            and below.box[1] >= ln.box[3] - 0.5 * (ln.box[3] - ln.box[1])
+        )
+        once = in_band and numbered and not alike and ln.gap != 0 and len(ln.text) < 60
+        if once:  # a head that changes on every page: held back until the pages that do repeat show the book has heads here
+            if not runs_on and not re.search(r"[a-z]\s+\d{1,3}$", ln.text) or ln.caps:
+                single.append((n, ln))
+            continue
+        if titled or len(alike) >= 2 or (in_band and len(alike) >= 1 and ln.gap != 0 and len(ln.text) < 60):
             ln.label, ln.why = "running_head", f"repeats on {len(alike)} pages near this one"
             # a head split by the reader into two lines on one row
             for other in pages[n]:
                 if other is not ln and other.label == "body" and other.at < ln.at + 0.012 and len(other.text) < 50:
                     other.label, other.why = "running_head", "on the same row as a running head"
+    heads = sum(ln.label == "running_head" for ln in tops.values())
+    for _, ln in single:
+        if heads >= max(3, 0.2 * len(tops)):
+            ln.label, ln.why = "running_head", "a numbered line where this book has its running heads"
     for lines in pages.values():
         live = [ln for ln in lines if ln.label == "body"]
-        for ln in live[:2] + live[-2:]:
+        found: set[bool] = set()  # one number at the head of a page and one at its foot, the outermost
+        for ln in live[:2] + live[-2:][::-1]:
             if is_number(ln.text) and len(ln.text.split()) == 1 and (ln.at < 0.2 or ln is live[-1] or ln.at > 0.85):
-                ln.label, ln.why = "page_number", "a number alone at the edge of the page"
+                # a figure that ends the text is set like the text: close under the line above, at the margin
+                k = live.index(ln)
+                part = ln.at > 0.5 and ln.gap < 1.25 and ln.indent < 1 and not ln.guessed
+                part = (
+                    part
+                    and k > 0
+                    and len(live[k - 1].text) > 12
+                    and live[k - 1].box[3] < ln.box[3] - 0.4 * (ln.box[3] - ln.box[1])
+                )
+                if not part and (ln.at > 0.5) not in found:
+                    found.add(ln.at > 0.5)
+                    ln.label, ln.why = "page_number", "a number alone at the edge of the page"
 
 
 SIGNATURE = re.compile(r"^(vol\.?|[ivxl]+\.?|\*?[A-Z]{1,2}\d{0,2}\*?|\d{1,2}[A-Z*]?)$")
@@ -210,6 +246,8 @@ def foot_marks(pages: dict[int, list[Line]], old: bool) -> None:
         words = last.text.split()
         sign = [w for w in words if not is_number(w) or not w.strip(EDGE).isdigit()]
         alone = last.guessed or last.indent > 2 or last.short > 8
+        if not sign and not last.guessed and last.gap < 1.25 and last.indent < 1 and len(before.text) > 12 and below:
+            continue  # a figure set close under the text at its margin is the end of the text
         if (
             (below or last.guessed)
             and alone
@@ -298,9 +336,6 @@ def footnotes(pages: dict[int, list[Line]]) -> None:
         open_note = j < len(live) and not re.search(r"[.!?][\"'”’)]*$", live[-1].text)
 
 
-LEADER = re.compile(r"(?:[.…·]\s?){4,}\s*\S")
-
-
 def tables(pages: dict[int, list[Line]]) -> None:
     """Rows with wide gaps between words, one under another. Shown as a picture rather than squeezed into prose."""
     for lines in pages.values():
@@ -311,7 +346,7 @@ def tables(pages: dict[int, list[Line]]) -> None:
                 boxes = [t["box"] for t in ln.tokens if t.get("box")]
                 tall = max(1, ln.box[3] - ln.box[1])
                 wide = sum(b[0] - a[2] > 1.8 * tall for a, b in zip(boxes, boxes[1:], strict=False)) >= 1
-                wide = wide or bool(LEADER.search(ln.text))
+                wide = wide or bool(LEADER.search(ln.text) or re.search(r"(?:\.\s?\.\s?\.|…)\s*[\d£]", ln.text))
             if ln and wide:
                 row.append(ln)
                 continue
@@ -319,58 +354,122 @@ def tables(pages: dict[int, list[Line]]) -> None:
                 for r in row:
                     r.label, r.why = "table", "wide gaps in several rows together"
             row = []
+        side_by_side(lines)
         # a row that runs over two lines, or whose gap was not seen, in the middle of a table
         inside = [i for i, ln in enumerate(lines) if ln.label == "table"]
         for i, j in zip(inside, inside[1:], strict=False):
             between = lines[i + 1 : j]
-            if len(between) <= 3 and all(ln.label == "body" and ln.col == lines[i].col for ln in between):
+            if (
+                len(between) <= 3
+                and all(ln.label == "body" and ln.col == lines[i].col for ln in between)
+                and not any(map(jumps, lines[i:j], lines[i + 1 : j + 1]))
+            ):
                 for ln in between:
                     ln.label, ln.why = "table", "between rows of a table"
 
 
-CARRIES_ON = "carries on a list entry"
+LEADS = re.compile(r":\s?[—–-]*$")
 
 
-def entries(pages: dict[int, list[Line]]) -> None:
-    """Lists: names, dates, addresses. Each entry ends with a full stop or a number, and its further lines hang to the right."""
-    for lines in pages.values():
-        i, run, slip = 0, [], 0
-        while i <= len(lines):
-            size = entry_at(lines, i)
-            if size:
-                run.append((i, size))
-                i, slip = i + size, 0
-                continue
-            slip += 1
-            if slip > 1 or i >= len(lines) or lines[i].label != "body" or lines[i].bold:
-                if len(run) >= 6:
-                    for at, n in run:
-                        for k, ln in enumerate(lines[at : at + n]):
-                            before = lines[at + k - 1]
-                            new = k == 0 or (before.short > 2 and before.text.endswith(".") and ln.text[:1].isupper())
-                            ln.label, ln.why = "entry", "one of a list" if new else CARRIES_ON
-                run, slip = [], 0
-            i += 1
+def jumps(a: Line, b: Line) -> bool:
+    """The text goes back up the page: a new column, whether or not the gutter was found."""
+    return b.box[3] < a.box[1]
 
 
-def entry_at(lines: list[Line], i: int) -> int:
-    """How many lines the list entry starting here has, or 0 if none starts here. All the lines hung under the first belong to it."""
-    if (
-        i >= len(lines)
-        or lines[i].label != "body"
-        or lines[i].bold
-        or not (lines[i].text[:1].isupper() or lines[i].text[:1].isdigit())
-    ):
-        return 0
-    first, n = lines[i], 1
-    tall = first.box[3] - first.box[1]
-    while i + n < len(lines) and n < 15:
-        ln = lines[i + n]
-        hung = 0.5 * tall < ln.box[0] - first.box[0] < 6 * tall
-        if ln.label != "body" or ln.bold or ln.caps or ln.col != first.col or ln.gap > 2.2 or not hung:
+def side_by_side(lines: list[Line]) -> None:
+    """Two short lists next to each other inside one column: a clear lane runs down through many rows, with words on both sides.
+    On a page that has such lists, a few rows are enough for another."""
+    for least in (8, 4):
+        i, seen = 0, False
+        while i < len(lines):
+            j = i
+            while (
+                j < len(lines) and lines[j].label in ("body", "table") and not lines[j].guessed and lines[j].col == lines[i].col
+            ):
+                if j > i and jumps(lines[j - 1], lines[j]):
+                    break
+                j += 1
+            if j - i >= least:
+                rows = [[(t["box"], t["t"]) for t in ln.tokens if t.get("box") and "t" in t] for ln in lines[i:j]]
+                for a, b in lanes(rows, statistics.median(ln.box[3] - ln.box[1] for ln in lines[i:j]), least):
+                    seen = True
+                    for ln in lines[i + a : i + b]:
+                        ln.label, ln.why = "table", "two lists side by side"
+            i = max(j, i + 1)
+        if not seen:
             break
-        n += 1
-    return n if re.search(r"[.\d][)\]\"”’]*$", lines[i + n - 1].text) else 0
+
+
+def lanes(rows: list[list[tuple[list[int], str]]], tall: float, least: int = 8) -> list[tuple[int, int]]:
+    """Stretches of several rows that share a clear lane, with words on both sides of it in most of them. Gaps line up
+    by chance in prose too, but there the words after them do not begin with capitals and stand in line."""
+    boxes = [b for row in rows for b, _ in row]
+    if not boxes:
+        return []
+    left, right = min(b[0] for b in boxes), max(b[2] for b in boxes)
+    found: list[tuple[int, int]] = []
+    for x in range(int(left + 0.25 * (right - left)), int(left + 0.75 * (right - left)), max(1, int(0.25 * tall))):
+        clear = [all(b[2] <= x - 0.2 * tall or b[0] >= x + 0.2 * tall for b, _ in row) for row in rows]
+        both, strong = [], []  # words on both sides; and a capital at the start of one side at least, as an entry has
+        for c, row in zip(clear, rows, strict=True):
+            after = min((w for w in row if w[0][0] >= x), key=lambda w: w[0][0], default=None)
+            both.append(bool(c and after and any(b[2] <= x for b, _ in row)))
+            opens = [w[1].lstrip("*“\"'(")[:1] for w in (row[0], after) if w] if row else []
+            strong.append(both[-1] and not all(c.islower() for c in opens))
+        k = 0
+        while k < len(rows):
+            if not strong[k]:
+                k += 1
+                continue
+            end, last, miss = k, k, 0
+            while end < len(rows) and miss < 4:
+                miss = 0 if strong[end] else miss + 1
+                last = end if both[end] else last
+                end += 1
+            size = last + 1 - k
+            starts = [min((w for w in rows[i] if w[0][0] >= x), key=lambda w: w[0][0]) for i in range(k, last + 1) if both[i]]
+            edge = statistics.median(b[0] for b, _ in starts)
+
+            # a row of the list, and not prose above or below it: the lane is much the widest gap in the row
+            good = []
+            for row, ok in zip(rows, strong, strict=True):
+                row = sorted(row, key=lambda w: w[0][0])
+                gaps = [(b[0][0] - a[0][2], a[0][2] <= x <= b[0][0], b[0][0]) for a, b in zip(row, row[1:], strict=False)]
+                lane = next(((g, at) for g, here, at in gaps if here), (0, 0))
+                other = max((g for g, here, _ in gaps if not here), default=0)
+                good.append(ok and abs(lane[1] - edge) < tall and lane[0] > max(0.7 * tall, 1.4 * other))
+            while k < last and not (good[k] and sum(good[k : k + 5]) >= 2):
+                k += 1
+            # a line that ends in a colon leads into the list
+            k = max([k, *(i + 1 for i in range(k, min(k + 5, last)) if rows[i] and LEADS.search(rows[i][-1][1]))])
+            while last > k and not (good[last] and sum(good[max(0, last - 4) : last + 1]) >= 2):
+                last -= 1
+            # the last rows may have words on one side only
+            while (
+                last + 1 < len(rows)
+                and rows[last + 1]
+                and (all(b[2] <= x for b, _ in rows[last + 1]) or all(b[0] >= x for b, _ in rows[last + 1]))
+            ):
+                last += 1
+            size = last + 1 - k
+            starts = [s for s in starts if any(s in rows[i] for i in range(k, last + 1))]
+            listed = sum(abs(b[0] - edge) < tall and not t.lstrip("*“\"'(")[:1].islower() for b, t in starts)
+            if (
+                size >= least
+                and listed >= 0.6 * len(starts)
+                and sum(both[k : last + 1]) >= 0.6 * size
+                and sum(clear[k : last + 1]) >= 0.75 * size
+            ):
+                found.append((k, last + 1))
+            k = max(end, last + 1)
+    best: list[tuple[int, int]] = []
+    for a, b in sorted(found, key=lambda f: f[0] - f[1]):
+        same = next((i for i, (c, d) in enumerate(best) if min(b, d) - max(a, c) >= 0.5 * (b - a)), None)
+        if same is not None:  # the same two lists, seen along a slightly different line
+            best[same] = (min(a, best[same][0]), max(b, best[same][1]))
+        elif all(b <= c or d <= a for c, d in best):
+            best.append((a, b))
+    return best
 
 
 def printed_numbers(pages: dict[int, list[Line]], scope: Iterable[int]) -> dict[int, str]:
@@ -473,19 +572,26 @@ def shape_step(lines: list[Line]) -> float:
 def captions(lines: list[Line], drawn: list[list[int]]) -> None:
     """The few short or centred lines right under a picture."""
     step = shape_step(lines)
-    for box in drawn:
+    for row in pictures.in_rows(drawn):
+        box = [row[0][0], min(b[1] for b in row), row[-1][2], max(b[3] for b in row)]
         bottom, taken = box[3], 0
+        last: Line | None = None
         for ln in sorted(lines, key=lambda x: x.box[1]):  # down the page: in two columns the caption comes last in reading order
             under = ln.label == "body" and not ln.guessed and ln.box[0] < box[2] and ln.box[2] > box[0]
-            if not under or not -0.5 * step < ln.box[1] - bottom:
+            beside = (
+                last is not None
+                and any(c.isalpha() for c in ln.text)
+                and min(ln.box[3], last.box[3]) - max(ln.box[1], last.box[1]) > 0.5 * (ln.box[3] - ln.box[1])
+            )
+            if not under or not (beside or -0.5 * step < ln.box[1] - bottom):
                 continue
-            near = ln.box[1] - bottom < (4 if not taken else 0.9) * step
+            near = beside or ln.box[1] - bottom < (4 if not taken else 0.9) * step
             dates = taken and not any(c.isalpha() for c in ln.text)  # years under the names
             inside = ln.box[0] > box[0] - 2 * step and ln.box[2] < box[2] + 2 * step
             if not near or not inside or taken >= 5 or not (ln.centred or ln.short > 4 or ln.caps or ln.bold or dates):
                 break
             ln.label, ln.why = "caption", "right under a picture"
-            bottom, taken = ln.box[3], taken + 1
+            bottom, taken, last = ln.box[3], taken + (not beside), ln
 
 
 UNCHECKED = "a rule, unchecked"
@@ -501,9 +607,6 @@ def guess_all(pages: dict[int, list[Line]], asked: list[Line]) -> None:
                 ln.label, ln.why = guess_after(ln, above), UNCHECKED
             if ln.label not in REMOVED:
                 above = ln
-
-
-BARE = re.compile(r"(?i)(chapter|book|part)\s+([ivxlcdm]+|\d+)\W*")  # a number and no title
 
 
 def guess_after(ln: Line, above: Line | None) -> str:
@@ -527,7 +630,16 @@ def guess_after(ln: Line, above: Line | None) -> str:
         and ln.gap < 4
     ):
         return "heading_continued"  # the title under a bare chapter number
-    if headed and above and apart and ln.gap < 3.2 and len(ln.text) < 90 and (ln.caps == above.caps or HEADING.match(above.text)):
+    close = ln.gap < 1.7 * max(1.0, ln.size) or bool(HEADING.match(above.text)) if above else False
+    if (
+        headed
+        and above
+        and apart
+        and ln.gap < 3.2
+        and close
+        and len(ln.text) < 90
+        and (ln.caps == above.caps or HEADING.match(above.text))
+    ):
         return "heading_continued"
     if apart and ln.gap > 1.25 and len(ln.text) < 80 and not re.search(r"[,;]$", ln.text) and len(key(ln.text)) > 3:
         return "section_heading"

@@ -150,7 +150,7 @@ def test_a_picture_among_the_text_is_found(tmp_path):
     draw.line([200, 1300, 1000, 1300], fill=0, width=4)  # a rule is not a picture
     im.save(tmp_path / "p.png")
     lines = [Line(1, "a", [], [100, y, 1100, y + 30]) for y in (100, 140, 180, 1100, 1140, 1180, 1500)]
-    (box,) = find(tmp_path / "p.png", lines, 40, None)
+    (box,) = find(tmp_path / "p.png", lines, 40)
     assert all(abs(a - b) < 30 for a, b in zip(box, (300, 500, 900, 1000), strict=True))
 
 
@@ -345,8 +345,8 @@ def test_a_corrected_word_keeps_the_punctuation_round_it():
 
 
 def test_a_list_is_not_taken_for_headings_or_verse():
-    from rebind.structure.label import CARRIES_ON, entries
     from rebind.structure.measure import Line
+    from rebind.structure.passages import CARRIES_ON, entries
 
     def page(rows):
         return [Line(1, f"l{i}", [], [x, 40 * i, x + 300, 40 * i + 36], text=t) for i, (x, t) in enumerate(rows)]

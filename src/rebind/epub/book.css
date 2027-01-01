@@ -24,7 +24,7 @@ p.ending { text-align: center; text-indent: 0; margin: 1.5em 0; letter-spacing: 
 p.caption { text-align: center; font-size: 0.9em; margin: 0.5em 0 1em; }
 p.margin { font-size: 0.85em; font-style: italic; margin: 0.5em 0; }
 p.entry { padding-left: 1.5em; text-indent: -1.5em; text-align: left; }
-a { color: #2563eb; }
+a { color: inherit; overflow-wrap: anywhere; }
 a.noteref { vertical-align: super; font-size: 0.75em; line-height: 0; text-decoration: none; }
 aside.footnote { font-size: 0.9em; margin: 0.6em 0; }
 a.backlink { text-decoration: none; }

@@ -52,6 +52,26 @@ class Shape:
     width: float
 
 
+def steady(tokens: list[dict], box: list[int] | None) -> list[int] | None:
+    """A line's box no taller than the words on it. The checking engine sometimes boxes two printed lines as one, and a word
+    may be placed on the wrong line; either would stretch the box, and with it the space measured above the next line."""
+    boxes = [t["box"] for t in tokens if t.get("box")]
+    if not box or not boxes:
+        return box
+    tall = statistics.median(b[3] - b[1] for b in boxes)
+    if box[3] - box[1] <= 1.5 * tall:
+        return box
+    mids = [((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) for b in boxes]
+    leans = [(y2 - y1) / (x2 - x1) for i, (x1, y1) in enumerate(mids) for x2, y2 in mids[i + 1 :] if abs(x2 - x1) > 4 * tall]
+    lean = statistics.median(leans) if len(leans) >= 3 else 0.0
+    lean = lean if abs(lean) < 0.06 else 0.0
+    level = statistics.median(y - lean * x for x, y in mids)
+    on = [b for b, (x, y) in zip(boxes, mids, strict=True) if abs(y - lean * x - level) < 0.6 * tall]
+    if len(on) < 0.6 * len(boxes):
+        return box
+    return [box[0], min(b[1] for b in on), box[2], max(b[3] for b in on)]
+
+
 def load(text: dict) -> list[Line]:
     out = []
     for ln in text["lines"]:
@@ -62,7 +82,7 @@ def load(text: dict) -> list[Line]:
                 text["n"],
                 ln["id"],
                 ln["tokens"],
-                ln["box"] or [0, 0, 0, 0],
+                steady(ln["tokens"], ln["box"]) or [0, 0, 0, 0],
                 bool(ln.get("margin")),
                 bool(ln.get("guessed")) or not ln["box"],
                 caps=len(letters) > 2 and sum(c.isupper() for c in letters) > 0.85 * len(letters),

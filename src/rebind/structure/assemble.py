@@ -5,6 +5,7 @@ from __future__ import annotations
 import collections
 import hashlib
 import re
+from dataclasses import replace
 
 from rapidfuzz import fuzz
 
@@ -12,10 +13,13 @@ from .. import corrections
 from ..book import Book
 from ..read import in_scope
 from ..text import EDGE, is_number, key, known, letters
-from .label import CARRIES_ON, HEADING, REMOVED, UNCHECKED, starts_note
+from .label import SIGNATURE, UNCHECKED, jumps, starts_note
 from .measure import Line, load
+from .passages import BARE, CARRIES_ON, HEADING, REMOVED, TURN
+from .pictures import in_rows
 from .typography import capital, clean, title_case, typeset
 
+ITEM = re.compile(r"^(?:(?:[„〃]|,,)\s?\S|\d{4}(?:\s*\(about\))?\.?\s?[—–-]|\(?\d{1,3}[.)]\s?[—–-]?\s*[A-Z(“\"])")
 TERMINAL = re.compile(r"[.!?:][\"'”’)\]]*$")
 HEADS = {"chapter_heading": 1, "section_heading": 2, "sub_heading": 3}
 APART = {"quote", "verse", "epigraph", "attribution", "ending", "caption", "table", "margin", "entry"}
@@ -34,15 +38,100 @@ TYPES = (
 )
 
 
-def captions_of(drawn: list[list[int]], lines: list[Line]) -> dict[str, list[int]]:
-    """Which picture each caption line stands under, by its place: across two columns it is not next in reading order."""
-    out: dict[str, list[int]] = {}
+def captions_of(drawn: list[list[int]], lines: list[Line]) -> dict[str, list[list[int]]]:
+    """Which picture or row of pictures each caption line stands under, by its place: across two columns it is not next in
+    reading order."""
+    out: dict[str, list[list[int]]] = {}
     for ln in sorted((x for x in lines if x.label == "caption" and not x.guessed), key=lambda x: x.box[1]):
         tall = ln.box[3] - ln.box[1]
-        over = [b for b in drawn if b[0] < ln.box[2] and ln.box[0] < b[2] and -tall < ln.box[1] - b[3] < 9 * tall]
-        if over:
-            out[ln.id] = max(over, key=lambda b: b[3])
+        best: list[list[int]] = []
+        # words the checker did not see carry the whole row's box
+        left, right = (f([ln.box[i], *(t["box"][i] for t in ln.tokens if t.get("box"))]) for f, i in ((min, 0), (max, 2)))
+        for row in in_rows(drawn):
+            over = [b for b in row if b[0] < right and left < b[2] and -tall < ln.box[1] - b[3] < 9 * tall]
+            if over and (not best or over[0][3] > best[0][3]):
+                best = over
+        if best:
+            out[ln.id] = best
     return out
+
+
+def captions_for(drawn: list[list[int]], lines: list[Line]) -> tuple[dict[str, list[list[int]]], dict[tuple, str]]:
+    """The caption lines, and the words that belong to each picture. A line across several pictures is shared out between them."""
+    told = captions_of(drawn, lines)
+    mine: dict[tuple, list[Line]] = {}
+    for ln in lines:
+        over = told.get(ln.id, [])
+        words = [t for t in ln.tokens if "t" in t]
+        if len(over) < 2:
+            shares = [words] if over else []
+        else:
+            shares = [[] for _ in over]
+            span = over[-1][2] - over[0][0]
+            placed = all(t.get("box") and t["box"][2] - t["box"][0] < 0.6 * span for t in words)
+            for k, t in enumerate(words):
+                if placed:
+                    mid = (t["box"][0] + t["box"][2]) / 2
+                    at = min(range(len(over)), key=lambda i: abs((over[i][0] + over[i][2]) / 2 - mid))
+                elif len(words) % len(over) == 0:  # the checker did not see these words: as many to each
+                    at = k * len(over) // len(words)
+                else:
+                    at = 0
+                shares[at].append(t)
+            if not all(shares) or any(x[0]["t"][:1].islower() for x in shares[1:]):
+                shares = [words]  # one caption for all of them
+        for box, share in zip(over, shares, strict=False):
+            mine.setdefault(tuple(box), []).append(replace(ln, tokens=share, text=" ".join(t["t"] for t in share)))
+    return told, {k: caption_text(v) for k, v in mine.items()}
+
+
+def scattered(lines: list[Line]) -> bool:
+    """A map or a diagram: many scraps of words, and no margin that they begin from."""
+    seen = [x for x in lines if not x.guessed]
+    if len(lines) < 20 or sorted(len(x.text) for x in lines)[len(lines) // 2] > 12:
+        return False
+    if len(seen) < 0.5 * len(lines):
+        return True
+    edges = collections.Counter(x.box[0] // 40 for x in seen)
+    return max(edges[k] + edges[k + 1] for k in list(edges)) < 0.3 * len(seen)
+
+
+def caption_text(lines: list[Line]) -> str:
+    """The words under one picture. Captions set side by side under a row of pictures are read one at a time, not across the row."""
+    rows = [[t for t in ln.tokens if "t" in t and t.get("box")] for ln in lines]
+    flat = " ".join(ln.text for ln in lines)
+    if len(lines) < 2 or any(len(r) != sum("t" in t for t in ln.tokens) for r, ln in zip(rows, lines, strict=True)):
+        return flat
+    tall = max(1, sorted(ln.box[3] - ln.box[1] for ln in lines)[len(lines) // 2])
+    spans = sorted((t["box"][0], t["box"][2]) for r in rows for t in r)
+    cuts, reach = [], spans[0][1]
+    for x0, x1 in spans[1:]:
+        if x0 - reach > 2.5 * tall:
+            cuts.append((reach + x0) / 2)
+        reach = max(reach, x1)
+    if not cuts:
+        return flat
+    parts: list[list[str]] = [[] for _ in range(len(cuts) + 1)]
+    for r in rows:
+        for t in r:
+            parts[sum((t["box"][0] + t["box"][2]) / 2 > c for c in cuts)].append(t["t"])
+    if sum(bool(x) for x in parts) < 2 or any(
+        sum(any((t["box"][0] + t["box"][2]) / 2 > c for t in r) for r in rows) < 2 for c in cuts
+    ):
+        return flat  # the gap must run through two rows at least
+    return "\n".join(" ".join(x) for x in parts if x)
+
+
+def free_signs(lines: list[Line]) -> None:
+    """A note's sign that the reader ran into the next word, '§Mere's', set free. Only where a note on the page waits for that sign."""
+    signs = {x.tokens[0]["ref"] for x in lines if x.label == "footnote" and x.tokens and "ref" in x.tokens[0]} & set("†‡§‖¶")
+    signs -= {t["ref"] for x in lines if x.label != "footnote" for t in x.tokens if "ref" in t}
+    for ln in lines if signs else []:
+        i = next((i for i, t in enumerate(ln.tokens) if t.get("t", "")[:1] in signs and t["t"][1:2].isalpha()), None)
+        if ln.label != "footnote" and i is not None:
+            sign, t = ln.tokens[i]["t"][0], ln.tokens[i]
+            ln.tokens[i : i + 1] = [{"ref": sign}, {**t, "t": t["t"][1:]}]
+            signs.discard(sign)
 
 
 class Assembler:
@@ -66,9 +155,42 @@ class Assembler:
             if t:
                 self.texts[p["n"]] = t
                 self.pages[p["n"]] = load(t)
+        if book.settings["long_s"] and (book.read_json("pages", "print.json") or {}).get("print") == "old":
+            for lines in self.pages.values():
+                self.printers_mark(lines)
         self.accepted = {c.was for c in self.fixes if c.action == "accept"}
+        self.pitch: dict[int, float] = {}  # the usual distance between lines on each page
+        for n, lines in self.pages.items():
+            rows = [ln for ln in lines if not ln.guessed and len(ln.text) > 15]
+            steps = sorted(b.box[3] - a.box[3] for a, b in zip(rows, rows[1:], strict=False) if b.box[3] > a.box[3])
+            self.pitch[n] = float(steps[len(steps) // 2]) if steps else 0.0
         self.words_and_labels()
+        for lines in self.pages.values():
+            free_signs(lines)
+        # how far this book sets the first line of a paragraph in: the commonest indent, and a line counts from 0.62 of it
+        seen = collections.Counter(
+            round(ln.indent, 1) for lines in self.pages.values() for ln in lines if ln.label == "body" and 0.4 <= ln.indent <= 3
+        )
+        usual = max(seen, key=lambda k: seen[k] + seen[round(k + 0.1, 1)] + seen[round(k - 0.1, 1)], default=1.2)
+        self.indent = min(0.75, max(0.45, 0.62 * usual))
         self.vocabulary()
+        for n, lines in self.pages.items():  # a line-end hyphen the reader kept inside a word, decided like any other
+            for ln in lines:
+                for t in ln.tokens:
+                    if t.get("brk") and "t" in t and t["t"][t["brk"] - 1 : t["brk"]] == "-":
+                        t["t"] = self.hyphen({**t, "t": t["t"][: t["brk"]]}, {"t": t["t"][t["brk"] :]}, n)["t"]
+
+    def printers_mark(self, lines: list[Line]) -> None:
+        """A printer's number on the same row as the last words of a note, well away from them."""
+        ln = next((x for x in reversed(lines) if not x.guessed and len(x.tokens) > 1), None)
+        if ln is None:
+            return
+        a, b = ln.tokens[-2:]
+        if a.get("box") and b.get("box") and "t" in b and SIGNATURE.match(b["t"]) and re.search(r"[.!?]$", a.get("t", "")):
+            if b["box"][0] - a["box"][2] > 2.5 * (ln.box[3] - ln.box[1]):
+                gone = {"label": "signature_mark", "text": b["t"], "why": "on the row of a note"}
+                self.removed.append({"page": ln.page, "box": b["box"], **gone})
+                ln.tokens.pop()
 
     def issue(self, kind: str, page: int, box, question: str, risk: int, **extra) -> None:
         ident = hashlib.sha1(f"{kind}|{page}|{box}|{extra.get('candidates')}".encode()).hexdigest()[:10]
@@ -90,7 +212,11 @@ class Assembler:
 
     def words_and_labels(self) -> None:
         for n, lines in self.pages.items():
-            saved = {x["id"]: x for x in (self.book.read_json("labels", f"{n:04d}.json", default={}) or {}).get("lines", [])}
+            page = self.book.read_json("labels", f"{n:04d}.json", default={}) or {}
+            saved = {x["id"]: x for x in page.get("lines", [])}
+            order = {ident: k for k, ident in enumerate(saved)}  # the labels keep the reading order
+            if len(order) == len(lines):
+                lines.sort(key=lambda ln: order.get(ln.id, len(order)))
             for ln in lines:
                 x = saved.get(ln.id)
                 if x:
@@ -149,9 +275,11 @@ class Assembler:
         self.vocab: collections.Counter[str] = collections.Counter()
         self.forms: dict[str, collections.Counter[str]] = collections.defaultdict(collections.Counter)
         for lines in self.pages.values():
+            broken = False
             for ln in lines:
                 words = [t["t"] for t in ln.tokens if "t" in t]
-                for w in words[1:-1] if len(words) > 2 else []:
+                start, broken = int(broken), bool(words) and words[-1].endswith(("-", "¬"))
+                for w in words[start : len(words) - broken]:
                     bare = clean(w, "modern").strip(EDGE + "“”‘’—")
                     self.vocab[bare.lower()] += 1
                     if not ln.caps:
@@ -222,8 +350,9 @@ class Assembler:
             last is not None
             and first is not None
             and re.search(r"[^\W\d_]-$", tokens[last]["t"])
-            and re.match(r"[“\"'(]?\w", more[first]["t"])
+            and re.match(r"-?[“\"'(]?\w", more[first]["t"])
         ):
+            more[first]["t"] = more[first]["t"].removeprefix("-")
             tokens[last] = self.hyphen(tokens[last], more.pop(first), tokens[last].get("p", page))
         tokens += more
 
@@ -238,6 +367,7 @@ class Assembler:
         para: dict | None = None
         before: Line | None = None
         notes: dict | None = None
+        above: Line | None = None  # the line of a note before this one
         pending_page: str | None = None
         for p in self.scope:
             n, kind = p["n"], p["kind"]
@@ -268,13 +398,47 @@ class Assembler:
             ]
             if kind == "text" and not live and len(lines) > 2:
                 self.issue("empty_page", n, None, "Every line of this page was taken for a running head or a number.", 2)
+            rows = [x.box for x in lines if len(x.text) > 12 and not x.guessed]
+            if kind == "text" and len(rows) > 2 and sum(b[3] - b[1] > 1.5 * (b[2] - b[0]) for b in rows) > 0.6 * len(rows):
+                words = " ".join(x.text for x in live)
+                turn = -90 if rows[0][0] < rows[-1][0] else 90
+                self.figure(
+                    {
+                        "type": "figure",
+                        "page": n,
+                        "box": None,
+                        "turn": turn,
+                        "caption": words,
+                        "alt": "",
+                        "printed": self.printed.get(n, ""),
+                    }
+                )
+                self.issue("sideways", n, None, "A page printed sideways, shown as a picture.", 3)
+                continue
+            if kind == "text" and scattered(live):
+                words = live[-1].text if live[-1].caps else ""
+                whole = {
+                    "type": "figure",
+                    "page": n,
+                    "box": None,
+                    "caption": words,
+                    "alt": "",
+                    "printed": self.printed.get(n, ""),
+                }
+                self.figure(whole)
+                self.issue("drawing", n, None, "A map or drawing with names on it, shown as a picture.", 3)
+                continue
+            motto = [x for x in live if x.label == "epigraph"]
+            if len(motto) > 2 and sum(x.text.strip("“\"'‘")[:1].isupper() for x in motto) > 0.8 * len(motto):
+                for x in motto:
+                    x.label = "verse"
             body_seen = 0
             drawn = [list(b) for b in (self.book.read_json("labels", f"{n:04d}.json", default={}) or {}).get("pictures", [])]
             under: dict | None = None  # a picture whose caption may come next
-            told = captions_of(drawn, live)
+            told, words_under = captions_for(drawn, live)
             table: list[Line] = []
             for ln in [*(x for x in live if x.id not in told), None]:
-                if table and (ln is None or ln.label != "table" or ln.col != table[-1].col):
+                if table and (ln is None or ln.label != "table" or ln.col != table[-1].col or jumps(table[-1], ln)):
                     self.figure(
                         {
                             "type": "figure",
@@ -307,7 +471,7 @@ class Assembler:
                     break
                 for box in [b for b in drawn if b[3] <= ln.box[3] and not ln.guessed and (b[0] < ln.box[2] and ln.box[0] < b[2])]:
                     drawn.remove(box)
-                    words = " ".join(x.text for x in live if told.get(x.id) == box)
+                    words = words_under.get(tuple(box), "")
                     under = {"type": "figure", "page": n, "box": box, "caption": words, "alt": "", "end": box[3]}
                     self.figure(under)
                 if under and ln.label == "caption" and ln.box[1] - under["end"] < 4 * (ln.box[3] - ln.box[1]):
@@ -337,7 +501,10 @@ class Assembler:
                         notes = {"mark": mark_text, "page": n, "box": ln.box, "tokens": tokens[1:] if fresh else tokens}
                         self.sections[-1]["raw_notes"].append(notes)
                     else:
+                        if self.breaks(ln, above, notes, n):
+                            notes["tokens"].append({"br": True})
                         self.run_on(notes["tokens"], tokens, n)
+                    above = ln
                     continue
                 if ln.label == "table":
                     table.append(ln)
@@ -361,6 +528,15 @@ class Assembler:
                 start = self.starts(ln, before, para, label, body_seen == 0)
                 if label == "entry":
                     start = ln.why != CARRIES_ON
+                    first = next((t for t in tokens if "t" in t), None)
+                    if first and first["t"] == ",":  # half of a worn ditto mark
+                        first["t"] = "„"
+                if label == "verse" and ln.why == TURN and para is not None and para["type"] == "verse" and para["lines"]:
+                    self.run_on(para["lines"][-1]["tokens"], mark + tokens, n)  # the end of a line, turned over
+                    pending_page = None
+                    body_seen += 1
+                    before = ln
+                    continue
                 if start or para is None:
                     para = {"type": {"body": "p"}.get(label, label), "tokens": [], "page": n, "box": ln.box}
                     if label == "verse":
@@ -396,7 +572,7 @@ class Assembler:
                 body_seen += 1
                 before = ln
             for box in drawn:
-                words = " ".join(x.text for x in live if told.get(x.id) == box)
+                words = words_under.get(tuple(box), "")
                 self.figure({"type": "figure", "page": n, "box": box, "caption": words, "alt": ""})
         self.finish()
         out = self.result = {
@@ -406,6 +582,17 @@ class Assembler:
         }
         self.check()
         return out
+
+    def breaks(self, ln: Line, above: Line | None, note: dict, n: int) -> bool:
+        """Whether a line inside a note starts afresh: a new paragraph, a line of verse, or the prose after verse."""
+        mine = [x for x in self.pages[n] if x.label == "footnote" and not x.guessed]
+        if ln.guessed or above is None or sum(x.indent > 1 for x in mine) > 0.7 * len(mine):  # all hung under the first
+            return False
+        last = next((t["t"] for t in reversed(note["tokens"]) if "t" in t), "")
+        if last.endswith("-"):
+            return False
+        verse = above.page == ln.page and above.indent > 1 and not starts_note(above) and above.short > 1
+        return 1 < ln.indent < 8 or verse
 
     def same_kind(self, label: str) -> bool:
         b = self.sections[-1]["blocks"]
@@ -427,16 +614,25 @@ class Assembler:
         if last.endswith("-") and not last.endswith("--") and not last.endswith("—"):
             return False
         ended = bool(TERMINAL.search(last))
+        # lists set as paragraphs: after a finished item, a line that opens with a year and a dash, a number or a ditto mark
+        # is the next item, and so is a line hung out to the left of the text
+        if (ended or last[-1:].isdigit()) and not ln.guessed and not before.guessed:
+            if ITEM.match(ln.text) or (ln.indent < -0.8 and before.indent > ln.indent + 0.8 and before.page == ln.page):
+                return True
         if ln.guessed or before.guessed:
             return ended and before.short > 4
-        if not top and ln.gap > 1.6 and ended:
+        # the space above counts only between two lines that follow one another down the page, in this page's own line steps:
+        # not across a column break, a picture or a heading, and not on a page set in larger type
+        pitch = self.pitch.get(ln.page, 0)
+        local = (ln.box[3] - before.box[3]) / pitch if pitch and ln.page == before.page else 0.0
+        if not top and ln.gap > 1.6 and 1.6 < local < 4 and ended:
             return True
         first_word = len(ln.text.split()[0]) / 2 if ln.text.split() else 2
         base = before.indent if label == "quote" else 0.0
         if label == "quote" and before.indent > ln.indent + 0.7:
             base = ln.indent
         return (
-            ln.indent - base > 0.75
+            ln.indent - base > self.indent
             and (ended or before.short > 1.5 or ln.indent - base < 3.5)
             and not (not ended and before.short < 0.6)
             or (ended and before.short > first_word + 3)
@@ -470,7 +666,11 @@ class Assembler:
         ):
             blocks[-1]["lines"].append(mark + tokens)
             return
-        if level == 1:
+        lone = blocks and blocks[0]["type"] == "heading" and len(blocks) > 1
+        lone = lone and all(b["type"] in ("epigraph", "attribution", "verse", "quote") for b in blocks[1:])
+        if level == 1 and lone and BARE.fullmatch(" ".join(t["t"] for x in blocks[0]["lines"] for t in x if "t" in t).strip()):
+            self.sections[-1]["named_later"] = True
+        elif level == 1:
             self.section("chapter", "")
         self.block({"type": "heading", "level": level, "lines": [mark + tokens], "page": n, "box": ln.box})
 
@@ -546,6 +746,11 @@ class Assembler:
 
     def title_of(self, s: dict, b: dict) -> None:
         """Split a heading into its number and its name: 'Chapter I' and 'The Problem of St. Francis'."""
+        for x, y in zip(b["lines"], b["lines"][1:], strict=False):
+            first = next((i for i, t in enumerate(y) if "t" in t), None)
+            if x and first is not None and re.search(r"\w-$", x[-1].get("t", "")):
+                x[-1] = self.hyphen(x[-1], y.pop(first), b["page"])
+        b["lines"] = [x for x in b["lines"] if x]
         raw = [" ".join(t["t"] for t in typeset(x, "modern") if "t" in t) for x in b["lines"]]
         marks = [t for x in b["lines"] for t in x if "page" in t]
         refs = [t for x in b["lines"] for t in x if "ref" in t]
@@ -566,6 +771,8 @@ class Assembler:
         del b["lines"]
         if b["level"] == 1 and not s["title"]:
             s["title"] = b["text"]
+        elif b["level"] == 1 and s.pop("named_later", False):
+            s["title"] = f"{s['title']}: {b['text']}"
 
     def match_notes(self, s: dict) -> None:
         """Pair each mark in the text with a note of the same page, in order."""

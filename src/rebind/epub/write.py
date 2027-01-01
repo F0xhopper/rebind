@@ -64,6 +64,9 @@ def file_as(name: str) -> str:
 class Writer:
     def __init__(self, book: Book, result: dict, cover: bytes, lost: int):
         self.book, self.d, self.sections, self.cover = book, result["details"], result["sections"], cover
+        for k in ("publisher", "place"):  # a library's 'no name' and 'no place'
+            if re.fullmatch(r"\W*s\.?\s?[nl]\.?\W*", self.d.get(k) or "", re.I):
+                self.d = {**self.d, k: ""}
         self.lang = self.d.get("language") or "en"
         self.files: dict[str, bytes] = {}
         self.manifest: list[tuple[str, str, str, str]] = []  # id, href, type, properties
@@ -91,6 +94,9 @@ class Writer:
                     out.append(" ")
                     follows["sp"] = False
                 out.append(mark)
+            elif "br" in t:
+                out.append("</i></p><p>" if italic else "</p><p>")
+                italic = False
             elif "note" in t:
                 if italic:
                     out.append("</i>")
@@ -151,6 +157,8 @@ class Writer:
                 im = im.crop((max(0, x0), max(0, y0), min(im.width, x1), min(im.height, y1)))
             else:  # a plate: without the edges of the scan
                 im = im.crop((int(im.width * 0.02), int(im.height * 0.02), int(im.width * 0.98), int(im.height * 0.98)))
+            if b.get("turn"):
+                im = im.rotate(b["turn"], expand=True)
             im.thumbnail((1400, 2000), Image.Resampling.LANCZOS)
             buf = io.BytesIO()
             im.convert("L" if im.mode == "L" else "RGB").save(buf, "JPEG", quality=82)
@@ -160,17 +168,19 @@ class Writer:
         caption = b.get("caption", "")
         alt = (
             f"Table: {b['alt']}" if b.get("table") else f"Plate: {caption}" if caption else "Picture without a printed caption"
-        )[:400]
+        )[:400].replace("\n", "; ")
         self.described += bool(b.get("table") or caption)
+        mark = self.page_mark({"page": b["printed"]}, where) if b.get("printed") else ""
         return (
-            f'<figure><img src="{name}" alt="{esc(alt)}"/>'
-            + (f"<figcaption>{esc(caption)}</figcaption>" if caption else "")
+            f'<figure>{mark}<img src="{name}" alt="{esc(alt)}"/>'
+            + (f"<figcaption>{esc(caption).replace(chr(10), '<br/>')}</figcaption>" if caption else "")
             + "</figure>"
         )
 
     def section(self, s: dict) -> None:
         where, out = s["id"], []
         level1 = False
+        named = s["title"]
         first_entry = len(self.toc)
         for k, b in enumerate(s["blocks"]):
             kind = b["type"]
@@ -185,8 +195,16 @@ class Writer:
                     )
                 else:
                     out.append(f'<h{n + 1} id="{ident}">{marks}{esc(b["text"])}{refs}</h{n + 1}>')
+                if n == 1 and level1 and named.endswith(b["text"]):
+                    continue
                 if b["text"]:
-                    self.toc.append((n, b["text"], f"{where}.xhtml" if n == 1 and not level1 else f"{where}.xhtml#{ident}"))
+                    self.toc.append(
+                        (
+                            n,
+                            named if n == 1 and not level1 else b["text"],
+                            f"{where}.xhtml" if n == 1 and not level1 else f"{where}.xhtml#{ident}",
+                        )
+                    )
                 level1 = level1 or n == 1
             elif kind == "figure":
                 out.append(self.figure(b, k, where))
@@ -361,10 +379,14 @@ class Writer:
         return root
 
     def nav(self, start: str, separate_cover: bool) -> str:
-        def ol(nodes: list[dict]) -> str:
+        long = len(self.toc) > 60  # the page shows the chapters; the reader's own menu still has every heading
+
+        def ol(nodes: list[dict], top: bool = True) -> str:
             return (
-                "<ol>"
-                + "".join(f'<li><a href="{x["href"]}">{esc(x["text"])}</a>{ol(x["sub"]) if x["sub"] else ""}</li>' for x in nodes)
+                ("<ol>" if top or not long else '<ol hidden="hidden">')
+                + "".join(
+                    f'<li><a href="{x["href"]}">{esc(x["text"])}</a>{ol(x["sub"], False) if x["sub"] else ""}</li>' for x in nodes
+                )
                 + "</ol>"
             )
 

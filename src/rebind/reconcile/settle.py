@@ -6,6 +6,7 @@ import collections
 import concurrent.futures as cf
 import hashlib
 import re
+import unicodedata
 
 from PIL import Image
 from rapidfuzz import fuzz
@@ -14,12 +15,12 @@ from ..book import Book, digest
 from ..context import Context
 from ..engines import claude
 from ..read import NOT_READ, in_scope, is_old, offline
-from ..text import EDGE, key, known, letters, parse_line, plain
+from ..text import _FOLD, EDGE, key, known, letters, parse_line, plain
 from .align import align, printed_lines, union
 
 HARD_SHARE = 0.85  # readings that agree on less than this send the page to the careful reader
 AUDIT_LINES, AUDIT_RULED = 24, 12
-VERSION = 8
+VERSION = 9
 
 
 def strip(book: Book, n: int, box: list[int], pad: float = 0.45) -> Image.Image:
@@ -151,6 +152,11 @@ def settle(book: Book, ctx: Context) -> None:
     for r in aligned.values():
         vocab.update(key(t["t"]) for ln in r["lines"] for t in ln["tokens"] if t.get("s") == "agreed")
 
+    parts: collections.Counter[str] = collections.Counter()
+    for r in aligned.values():
+        parts.update(x for ln in r["lines"] for t in ln["tokens"] if t.get("s") == "agreed" for x in runs(t["t"]))
+    witnesses(book, aligned)
+
     unused = not_in_book(book, aligned)
     heads = [top for n in pages if (top := first_row(book.reading("second", n)))]
     jobs = []
@@ -184,7 +190,10 @@ def settle(book: Book, ctx: Context) -> None:
             d.update(answer=saved[d["id"]]["answer"], text=saved[d["id"]]["text"])
             return
         if off or ctx.free or not d["strip"]:
-            d.update(answer="none", text="")
+            if d.get("witness") in ("first", "second"):  # a second Claude reading of the whole page, paid for and on disk
+                d.update(answer=d["witness"], text="", by="witness")
+                return
+            d.update(answer="none", text="", unasked=True)
             return
         ctx.check_cancelled()
         flat = [(li, ti, t["t"]) for li, ln in enumerate(r["lines"]) for ti, t in enumerate(ln["tokens"]) if "t" in t]
@@ -230,8 +239,13 @@ def settle(book: Book, ctx: Context) -> None:
                 d.update(answer="none", text="")
             if deletes(d):
                 d.update(answer="first", kept=True)
-            if not old and (seen := worn(d, vocab)):
+            if seen := worn(d, vocab, parts, old):
                 d.update(worn=seen, answer="first", text="")
+            elif (
+                d.get("answer") == "second" and d.get("witness") == "first" and d.get("by") != "witness" and not mended(d, parts)
+            ):
+                # the judge took the checker's word, a careful reading of the page has the first reader's: a person decides
+                d.update(worn=" ".join(d["second"]), answer="first", text="", split=True)
         apply(r, old)
     audit(book, ctx, aligned, off)
     for n, r in aligned.items():
@@ -293,11 +307,75 @@ def no_word(a: str, b: str, vocab: collections.Counter) -> bool:
     return (known(a) or vocab[a] > 1) and not known(b) and vocab[b] <= 1 and fuzz.ratio(a, b) >= 60
 
 
-def worn(d: dict, vocab: collections.Counter) -> str:
+def runs(word: str) -> list[str]:
+    """The runs of letters in a word or phrase, folded as key() folds them: '1911—Dec.,' gives ['dec']."""
+    return re.findall(r"[^\W\d_]+", unicodedata.normalize("NFKC", word.translate(_FOLD)).lower())
+
+
+def unlike_the_book(x: str, y: str, parts: collections.Counter) -> bool:
+    """x is a word this book uses and y one it never or all but never uses, a letter away: y is x in worn type."""
+    if x == y or abs(len(x) - len(y)) > 1:
+        return False
+    if min(len(x), len(y)) <= 3:
+        return parts[x] >= 10 and not parts[y] and fuzz.ratio(x, y) >= 50
+    return parts[x] >= 3 and 20 * parts[y] <= parts[x] and fuzz.ratio(x, y) >= 60
+
+
+def dots_for_letter(x: str, y: str) -> bool:
+    """y shows a dot, colon or dash where x has a letter or figure and is otherwise the same: a broken piece of type."""
+    x, y = (w.strip('“”‘’"()[]').lower() for w in (x, y))
+    if len(x) != len(y) or x == y:
+        return False
+    odd = [(i, a, b) for i, (a, b) in enumerate(zip(x, y, strict=True)) if a != b]
+    # a stop or comma that ends the word is punctuation, and a hyphen is a hyphen: neither is a broken letter
+    return all(a.isalnum() and (b in ":;_·" or (b in ".,'’" and i < len(y) - 1)) for i, a, b in odd)
+
+
+def lost_figure(a: list[str], b: list[str]) -> bool:
+    """The answer has the same letters and fewer figures, in the same order: wear takes a figure away, it does not add one."""
+    da, db = ("".join(c for c in "".join(x) if c.isdigit()) for x in (a, b))
+    it = iter(da)
+    return 0 < len(db) < len(da) and all(c in it for c in db) and runs(" ".join(a)) == runs(" ".join(b))
+
+
+def mended(d: dict, parts: collections.Counter) -> bool:
+    """The judge's words are all words, and the first reader's are not: 'minister' for 'min'ster'. The judge mended a broken letter."""
+    good = lambda w: bool(parts[w]) or known(w)  # noqa: E731
+    a, b = runs(" ".join(d["first"])), runs(" ".join(d["second"]))
+    return bool(a) and bool(b) and all(good(w) for w in b) and not all(good(w) for w in a)
+
+
+def worn_words(a: list[str], b: list[str], parts: collections.Counter, old: bool = False) -> bool:
+    """Every word the answer changes is a worn likeness of the first reader's word, by this book's own vocabulary."""
+    if lost_figure(a, b):
+        return True
+    if len(a) != len(b):
+        return False
+    changed = 0
+    for x, y in zip(a, b, strict=True):
+        if key(x) == key(y):
+            continue
+        rx, ry = runs(x), runs(y)
+        if old and [w.replace("f", "s") for w in rx] == [w.replace("f", "s") for w in ry]:
+            return False  # in old print the first reader takes a long s for an f, and the checker is the one to believe
+        alike = (
+            len(rx) == len(ry) and rx != ry and all(p == q or unlike_the_book(p, q, parts) for p, q in zip(rx, ry, strict=True))
+        )
+        if not (alike or dots_for_letter(x, y)):
+            return False
+        changed += 1
+    return changed > 0
+
+
+def worn(d: dict, vocab: collections.Counter, parts: collections.Counter | None = None, old: bool = False) -> str:
     """What the judge read, when it is a broken-letter likeness of a real word: 'mcors' for 'moors'. The word is kept and listed."""
-    if d.get("answer") not in ("second", "neither") or len(d["first"]) != 1:
+    if d.get("answer") not in ("second", "neither") or not d["first"]:
         return ""
     said = " ".join(d["second"]) if d["answer"] == "second" else d["text"]
+    if parts is not None and worn_words(d["first"], said.split(), parts, old):
+        return said
+    if old or len(d["first"]) != 1:  # a word list knows nothing of old spelling: there only this book's own words count
+        return ""
     a, b = key(d["first"][0]), key(said.replace(" ", ""))
     if not a.isalpha() or not b or a == b:
         return ""
@@ -361,6 +439,8 @@ def deletes(d: dict) -> bool:
 def same_edges(old_word: str, new_word: str) -> str:
     """The judge was told to ignore punctuation, so the first reading's stays, curly quotes and long dashes included."""
     marks = EDGE + "“”‘’—–"
+    if "[?]" in old_word and "?" not in new_word:
+        old_word = old_word.replace("[?]", "")
     bare = old_word.strip(marks)
     if not bare:
         return new_word
@@ -377,9 +457,41 @@ def apply(r: dict, old: bool) -> None:
         for t in tokens:
             t["s"] = how if how in ("format", "marker", "rule", "unused") else "single"
             t["d"] = d["id"]
+        if (
+            how == "format"
+            and len(tokens) == 1
+            and len(d["second"]) == 2
+            and len(d["rows"]) == 2
+            and d["second"][0].endswith("-")
+        ):
+            # the checker saw the word broken at the end of a line; the reader ran the lines together and kept the hyphen
+            word, head = tokens[0]["t"], letters([d["second"][0]])
+            at = next((i for i, c in enumerate(word) if c == "-" and letters([word[:i]]) == head), None)
+            if at is not None and letters([word[at + 1 :]]):
+                tokens[0]["brk"] = at + 1
         if answer in ("second", "neither"):
             new = [w for w in (d["second"] if answer == "second" else [x["t"] for x in parse_line(d["text"]) if "t" in x]) if w]
             d["was"] = d["first"]
+            mark_only = bool(tokens) and not letters(
+                [t["t"] for t in tokens]
+            )  # a ditto mark or a dash, which the judge was told to ignore
+            if (
+                (not tokens or mark_only)
+                and new
+                and not any(c.isdigit() for w in new for c in w)
+                and already_there(r, d, new, tokens)
+            ):
+                d["dup"] = True  # the words stand close by already: nothing is added, and the place is listed
+                for t in tokens:
+                    t["s"] = "settled"
+                d["used"] = " ".join(t["t"] for t in tokens if t["t"])
+                continue
+            if mark_only and new:
+                d["after"] = d["at"][-1]
+                inserts.append((d, new))
+                for t in tokens:
+                    t["s"] = "settled"
+                continue
             if tokens:
                 if len(new) == len(tokens):
                     for t, w in zip(tokens, new, strict=True):
@@ -391,6 +503,10 @@ def apply(r: dict, old: bool) -> None:
                 else:
                     for t in tokens:
                         t["t"] = ""
+            elif new and elsewhere(r["lines"], d):
+                d["dup"] = True  # printed in another part of the page: a caption, or lettering in a picture
+                d["used"] = ""
+                continue
             elif new:
                 inserts.append((d, new))
             for t in tokens:
@@ -409,7 +525,126 @@ def apply(r: dict, old: bool) -> None:
         d["used"] = " ".join(new)
     for ln in r["lines"]:
         ln["tokens"] = [t for t in ln["tokens"] if "ref" in t or t["t"]]
-    r["lines"] = [ln for ln in r["lines"] if ln["tokens"]]
+    r["lines"] = one_row([ln for ln in r["lines"] if ln["tokens"]])
+
+
+def one_row(lines: list[dict]) -> list[dict]:
+    """Pieces of one printed row that the first reader gave as two lines, the right-hand piece first: put back from left to right."""
+    out: list[dict] = []
+    for ln in lines:
+        up = out[-1] if out else None
+        if up and up.get("box") and ln.get("box") and not ln.get("guessed") and not up.get("guessed"):
+            a, b = up["box"], ln["box"]
+            level = min(a[3], b[3]) - max(a[1], b[1]) > 0.6 * min(a[3] - a[1], b[3] - b[1])
+            upright = all(x[2] - x[0] > 0.8 * (x[3] - x[1]) for x in (a, b))
+            inside = ln["id"][0] == "x" and a[0] <= b[0] and b[2] <= a[2]
+            rows = {t["line"] for x in (up, ln) for t in x["tokens"] if t.get("line") is not None}
+            if level and upright and len(rows) == 1 and (inside or b[2] <= a[0]):
+                keyed, x = [], min(a[0], b[0])
+                for t in [*up["tokens"], *ln["tokens"]]:
+                    x = t["box"][0] if t.get("box") else x
+                    keyed.append((x, t))
+                up["tokens"] = [t for _, t in sorted(keyed, key=lambda k: k[0])]
+                up["box"] = union([a, b])
+                continue
+        out.append(ln)
+    return out
+
+
+def elsewhere(lines: list[dict], d: dict) -> bool:
+    """Whether words only the checker saw stand nowhere near the place in the text they would be put into."""
+    li, box = d["after"][0], d.get("box")
+    near = [ln["box"] for ln in lines[max(0, li) : li + 2] if ln.get("box")]
+    if d["kind"] == "missing" or not box or not near:
+        return False
+    return all(box[1] > b[3] + (b[3] - b[1]) or box[3] < b[1] - (b[3] - b[1]) for b in near)
+
+
+def already_there(r: dict, d: dict, new: list[str], tokens: list[dict]) -> bool:
+    """Whether words the judge would add stand in the line already, or open the next one: 'Man-' before 'Manchester'."""
+    li = d["at"][0][0] if d["at"] else (d["after"] or [-1])[0]
+    if li < 0:
+        return False
+    mine = {id(t) for t in tokens}
+    pool = [t["t"] for t in r["lines"][li]["tokens"] if "t" in t and id(t) not in mine]
+    if li + 1 < len(r["lines"]):
+        pool += [t["t"] for t in r["lines"][li + 1]["tokens"] if "t" in t][:6]
+    have = [letters([p]) for p in pool]
+    telling = [w for w in new if len(letters([w])) >= 2]
+    return bool(telling) and all(
+        any(fuzz.ratio(k, h) >= 75 or (w.endswith("-") and len(k) >= 3 and h.startswith(k)) for h in have)
+        for w in telling
+        for k in [letters([w])]
+    )
+
+
+def around(
+    mine: list[str], other: list[str], theirs: list[str], starts: dict[tuple, list[int]], i1: int, i2: int
+) -> list[str] | None:
+    """The careful reading's words at a place, found by the words on both sides of it. None if they are not found just once."""
+    before, after = mine[max(0, i1 - 3) : i1], mine[i2 : i2 + 3]
+    if len(before) < 2 or len(after) < 2:
+        return None
+    hits = []
+    for j in starts.get(tuple(before), []):
+        for gap in range(8):
+            k = j + len(before) + gap
+            if theirs[k : k + len(after)] == after:
+                hits.append(other[j + len(before) : k])
+                break
+    return hits[0] if len(hits) == 1 else None
+
+
+def witnesses(book: Book, aligned: dict[int, dict]) -> None:
+    """What a careful reading of the page, paid for but not used as the text, has at each difference and at each agreed word."""
+    for n, r in aligned.items():
+        again = book.reading("careful", n)
+        if not again or not again.get("text") or r["reader"] == again.get("model"):
+            continue
+        flat = [(li, ti, t) for li, ln in enumerate(r["lines"]) for ti, t in enumerate(ln["tokens"]) if "t" in t and key(t["t"])]
+        where = {(li, ti): i for i, (li, ti, _) in enumerate(flat)}
+        mine = [key(t["t"]) for _, _, t in flat]
+        other = [w for raw in again["text"].splitlines() for x in parse_line(raw) if "t" in x and key(w := x["t"])]
+        theirs = [key(w) for w in other]
+
+        starts: collections.defaultdict[tuple, list[int]] = collections.defaultdict(list)
+        for size in (2, 3):
+            for j in range(len(theirs) - size + 1):
+                starts[tuple(theirs[j : j + size])].append(j)
+
+        for d in r["diffs"]:
+            if d["at"]:
+                at = [where[tuple(x)] for x in d["at"] if tuple(x) in where]
+                if not at:
+                    continue
+                said = around(mine, other, theirs, starts, at[0], at[-1] + 1)
+            elif d["after"] and tuple(d["after"]) in where:
+                i = where[tuple(d["after"])] + 1
+                said = around(mine, other, theirs, starts, i, i)
+            else:
+                said = None
+            if said is not None:
+                d["witness"] = (
+                    "first"
+                    if letters(said) == letters(d["first"])
+                    else "second"
+                    if d["second"] and letters(said) == letters(d["second"])
+                    else "other"
+                )
+        r["doubts"] = []
+        for i, (li, ti, t) in enumerate(flat):
+            if t.get("s") != "agreed":
+                continue
+            said = around(mine, other, theirs, starts, i, i + 1)
+            if said is None and i + 1 < len(flat) and flat[i + 1][2].get("s") == "agreed":  # a word both readers broke in two
+                pair = around(mine, other, theirs, starts, i, i + 2)
+                if pair is not None and len(pair) == 1 and letters(pair) != letters([t["t"], flat[i + 1][2]["t"]]):
+                    said = pair
+                else:
+                    continue
+            if said is not None and len(said) <= 2 and letters(said) != letters([t["t"]]):
+                r["doubts"].append({"at": [li, ti], "box": t.get("box"), "word": t["t"], "careful": " ".join(said)})
+                t["w"] = " ".join(said)  # carried on the word, so that the report finds it after the lines are rebuilt
 
 
 def audit(book: Book, ctx: Context, aligned: dict[int, dict], off: bool) -> None:

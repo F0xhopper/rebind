@@ -133,7 +133,7 @@ Events are `state`, `stage`, `progress`, `note` and `built`, each with its numbe
 | `GET`, `POST /v1/books/{id}/corrections` | List or add corrections of any kind |
 | `DELETE /v1/books/{id}/corrections/{cid}` | Undo one |
 
-`kind` is `word`, `missing`, `unsupported` or `garbled` for doubts about words; `label`, `broken_paragraph`, `note_mark`, `note_alone`, `table`, `contents`, `short_chapter`, `empty_page`, `labels_unchecked` or `no_text` for doubts about structure; `correction_lost` when an earlier correction no longer finds its place.
+`kind` is `word`, `missing`, `unsupported` or `garbled` for doubts about words; `label`, `broken_paragraph`, `note_mark`, `note_alone`, `table`, `sideways`, `drawing`, `contents`, `short_chapter`, `empty_page`, `labels_unchecked` or `no_text` for doubts about structure; `correction_lost` when an earlier correction no longer finds its place.
 
 ```json
 GET /v1/books/francis/review

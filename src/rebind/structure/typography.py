@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-LIGATURES = str.maketrans({"ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "ﬅ": "st", "ﬆ": "st"})
+LIGATURES = str.maketrans({"ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "ﬅ": "st", "ﬆ": "st", "ƈ": "c"})
 ELISIONS = {
     "tis",
     "twas",
@@ -29,6 +29,7 @@ CLOSERS = re.compile(r"^[;:!?,.)\]”’»]+$")
 def clean(word: str, long_s: str) -> str:
     word = unicodedata.normalize("NFC", word.translate(LIGATURES)).replace("\u00ad", "")
     word = re.sub(r"[\u200b-\u200f\u2060\ufeff]", "", word)
+    word = re.sub(r"^,,(?=$|\w)", "„", word)  # ditto marks read as two commas
     if long_s != "keep":
         word = word.replace("ſ", "s")
     return re.sub(r"-{2,}", "—", word).replace("...", "…")
@@ -42,6 +43,7 @@ def typeset(tokens: list[dict], long_s: str = "modern") -> list[dict]:
     for t in tokens:
         if "t" not in t:
             out.append(t)
+            glue = glue or "br" in t
             continue
         w = clean(t["t"], long_s)
         if not w:
@@ -64,6 +66,15 @@ def typeset(tokens: list[dict], long_s: str = "modern") -> list[dict]:
         # old type set a space before these, inside one chunk as well as between two
         w = re.sub(r"\s+([;:!?])", r"\1", w)
         out.append({**t, "t": w, "sp": space})
+    closes = 0  # an opening single quote that nothing closes is an apostrophe: 'till, 'stablishment
+    for t in reversed(out):
+        w = t.get("t", "")
+        if re.match(r"‘[a-zæœ]", w):
+            if closes:
+                closes -= 1
+            else:
+                w = t["t"] = "’" + w[1:]
+        closes += bool(re.search(r"[\w.,;:!?…]’[”.,;:!?)—]*$", w)) and not re.search(r"s’$|th’$|o’$", w)
     return out
 
 
