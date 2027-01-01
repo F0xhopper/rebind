@@ -44,10 +44,10 @@ def words_on_cover(book: Book, details: dict | None = None) -> dict:
     title, sub = short_title(book.config["cover"].get("title_cover") or d["title"] or "Untitled")
     if title.isupper():
         title = title_case(title)
-    subtitle = d.get("subtitle") or sub
+    subtitle = next((x for x in (d.get("subtitle"), sub) if x and len(x) < 110), "")
     return {
         "title": title,
-        "subtitle": subtitle if len(subtitle) < 110 else "",
+        "subtitle": subtitle,
         "author": d.get("author", ""),
         "foot": str(d.get("year") or ""),
         "lang": str(d.get("language") or "en")[:2],

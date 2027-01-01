@@ -1,8 +1,39 @@
 # Rebind: plan
 
-How Rebind will be built. It rests on [`RESEARCH.md`](RESEARCH.md) ("R§3.2" points there), on the reports in [`research/`](research/README.md) and on the measurements in [`experiments/pilot/`](../experiments/pilot/README.md). The endpoints are in [`API.md`](API.md). Nothing here is built yet. Rewritten on 31 December 2026, after the engines were tested through their real APIs.
+How Rebind will be built. It rests on [`RESEARCH.md`](RESEARCH.md) ("R§3.2" points there), on the reports in [`research/`](research/README.md) and on the measurements in [`experiments/pilot/`](../experiments/pilot/README.md). The endpoints are in [`API.md`](API.md). Written on 31 December 2026, after the engines were tested through their real APIs. **Most of it is now built: [section 0](#0-where-it-stands-1-january-2027) says what works and where the build differs from the plan below.**
 
 **To see what gets built and in what order, go to [section 12](#12-the-build-step-by-step).**
+
+## 0. Where it stands (1 January 2027)
+
+The library, the worker, the API and the command line work. Three books have been through them:
+
+| Book | Kind | Words | Both readings agreed | Spent | Left to review |
+|---|---|---|---|---|---|
+| Chesterton, *St. Francis of Assisi*, 1923 | Plain modern prose, 200 images | 45,217 | 99.7% | $0.56 | 0 |
+| Farmer, *Essay on the Learning of Shakespeare*, 1767 | Long s, footnotes, 70 images | 10,755 | 98.0% | $0.84 | 13 |
+| Evans, *Bradwell: Ancient and Modern*, 1912 | Two columns, portraits, lists, worn type, 164 images | 101,860 | 99.0% | $2.26 | 656 |
+
+All three pass EPUBCheck with no errors or warnings. Agreement between the readings is not the same as accuracy. Only the first book has been compared with a separate checked text: 0.14% of words differed.
+
+The third book was finished without its paid settling and labelling steps, because the Claude account ran out of credit. That is why so much is left to review, and why its headings and verse were told apart by rules alone. Much of its $2.26 went on re-reading pages that did not need it. The cause is fixed, but the cost of a book like it has not been measured again.
+
+**Where the build differs from the plan below**
+
+- **Checker for modern print.** Kraken with PP-OCRv6 took 10 seconds or more a page. On a Mac the checker is now Apple's own recogniser (about 0.1 seconds a page), and elsewhere RapidOCR (about 2 seconds). Kraken is used only for old print with the long s.
+- **A third reading.** Where the fast checker agrees with less than 97.5% of a page, RapidOCR reads it too. A word that either checker saw counts as agreed.
+- **Finishing for free.** `"free": true` builds a book from what has already been paid for, with no paid call. Open doubts go to review.
+- **Two columns and pictures among the text** came forward from step 7. Tables still go in as pictures of the page.
+
+| Step | State |
+|---|---|
+| 0, 1, 2, 4 | Built. The two footnote test books named in step 2 have not been run, and nobody has yet read a book on an e-reader. |
+| 3 | Built. Corrections go in through the API or a file. There is no page for it. |
+| 5 | Built: PDF, folder, ZIP. Kindle and Kobo files are made, but have not been opened on a device. |
+| 6 | Not started. It needs about $60 and a decision. |
+| 7 | Old print, two columns and pictures are done. Latin, margin notes, Scripture and tables have not been tested. |
+| 8 | Internet Archive only. |
+| 9 | Not started. |
 
 ## 1. Summary
 
@@ -186,7 +217,7 @@ Actions: `text`, `label` (with a heading level), `join`, `split`, `hyphen`, `met
 |---|---|
 | Archive item with ABBYY text (most scans made before 2021), modern print | The Archive's own text with its positions. Free and already there. |
 | Old print with the long s | Kraken with CATMuS-Print |
-| Anything else | Kraken with PP-OCRv6, on the machine; or Google Cloud Vision when speed matters and pages may leave the machine |
+| Anything else (**changed**, see section 0) | Kraken with PP-OCRv6, on the machine; or Google Cloud Vision when speed matters and pages may leave the machine |
 
 It does two jobs: it catches misread words, and **its word boxes are the only source of layout**. That is why it is in the first step of the build and is never optional.
 

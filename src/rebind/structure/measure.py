@@ -88,22 +88,22 @@ def find_gutter(second: dict, width: int) -> float | None:
     words = [w["box"] for ln in second["lines"] for w in ln["words"] if len(w["text"]) > 1]
     if len(words) < 120:
         return None
-    best = None
-    for k in range(38, 63):
-        x = k / 100 * width
-        crossed = sum(b[0] < x < b[2] for b in words)
-        sides = min(sum(b[2] <= x for b in words), sum(b[0] >= x for b in words))
-        if sides > 0.15 * len(words) and crossed < 0.015 * len(words) and (best is None or crossed < best[0]):
-            best = (crossed, x)
-    if not best:
-        return None
-    near = [b for b in words if not b[0] < best[1] < b[2]]
-    left = [b[2] for b in near if b[2] <= best[1]]
-    right = [b[0] for b in near if b[0] >= best[1]]
-    return (sorted(left)[int(0.98 * len(left))] + sorted(right)[int(0.02 * len(right))]) / 2
+    best = None  # fewest words in the way, then the widest strip
+    for k in range(76, 125):
+        x = k / 200 * width
+        left, right = sorted(b[2] for b in words if b[2] <= x), sorted(b[0] for b in words if b[0] >= x)
+        crossed = len(words) - len(left) - len(right)
+        if min(len(left), len(right)) > 0.15 * len(words) and crossed < 0.015 * len(words):
+            edges = left[int(0.98 * len(left))], right[int(0.02 * len(right))]
+            if best is None or (crossed, edges[0] - edges[1]) < best[0]:
+                best = (crossed, edges[0] - edges[1]), sum(edges) / 2
+    return best[1] if best else None
 
 
 def set_columns(lines: list[Line], gutter: float | None) -> None:
+    if gutter is not None and sum(ln.margin for ln in lines) > 12:  # the reader took a whole column for a note in the margin
+        for ln in lines:
+            ln.margin = False
     for ln in lines:
         if gutter is not None and not ln.margin:
             slack = 0.3 * (ln.box[3] - ln.box[1])

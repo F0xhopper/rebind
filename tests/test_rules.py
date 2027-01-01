@@ -96,3 +96,137 @@ def test_old_print_rules_choose_the_real_word():
     assert ask("like", "lihe") == ("rule", None)
     assert ask("found", "sound")[0] == "ask"  # both are words: look
     assert ask("like", "lake")[0] == "ask"
+    assert ask("conversation", "conversaticn", old=False) == ("rule", None)
+    assert ask("son", "sun", old=False)[0] == "ask"
+
+
+def two_columns() -> dict:
+    """A page as a checker sees it: two columns of thirty lines under a heading that runs across."""
+    lines = [{"words": [{"text": "heading", "box": [300, 50, 900, 90], "conf": 1}], "box": [300, 50, 900, 90]}]
+    for i in range(30):
+        for x in (100, 640):
+            words = [
+                {"text": f"w{i}", "box": [x + 90 * k, 150 + 40 * i, x + 90 * k + 80, 180 + 40 * i], "conf": 1} for k in range(5)
+            ]
+            lines.append({"words": words, "box": [x, 150 + 40 * i, x + 440, 180 + 40 * i]})
+    return {"lines": lines}
+
+
+def test_two_columns_are_found_and_put_in_order():
+    from rebind.engines.rapid import by_columns
+    from rebind.structure.measure import Line, find_gutter, set_columns
+
+    page = two_columns()
+    gutter = find_gutter(page, 1200)
+    assert gutter and 540 < gutter < 640
+    ordered = by_columns(page["lines"])
+    assert [ln["box"][0] for ln in ordered] == [300] + [100] * 30 + [640] * 30
+    lines = [Line(1, str(i), [], ln["box"]) for i, ln in enumerate(ordered)]
+    set_columns(lines, gutter)
+    assert [ln.col for ln in lines] == [0] + [1] * 30 + [2] * 30
+    one = {
+        "lines": [
+            {
+                "words": [
+                    {"text": "word", "box": [100 + 95 * k + 7 * i % 60, 40 * i, 190 + 95 * k + 7 * i % 60, 40 * i + 30]}
+                    for k in range(10)
+                ]
+            }
+            for i in range(30)
+        ]
+    }
+    assert find_gutter(one, 1200) is None
+
+
+def test_a_picture_among_the_text_is_found(tmp_path):
+    from PIL import Image, ImageDraw
+
+    from rebind.structure.measure import Line
+    from rebind.structure.pictures import find
+
+    im = Image.new("L", (1200, 1600), 240)
+    draw = ImageDraw.Draw(im)
+    draw.rectangle([300, 500, 900, 1000], fill=90)
+    draw.line([200, 1300, 1000, 1300], fill=0, width=4)  # a rule is not a picture
+    im.save(tmp_path / "p.png")
+    lines = [Line(1, "a", [], [100, y, 1100, y + 30]) for y in (100, 140, 180, 1100, 1140, 1180, 1500)]
+    (box,) = find(tmp_path / "p.png", lines, 40, None)
+    assert all(abs(a - b) < 30 for a, b in zip(box, (300, 500, 900, 1000), strict=True))
+
+
+def test_a_word_either_checker_saw_is_agreed():
+    from rebind.reconcile.settle import compare
+
+    def checker(text):
+        return {
+            "lines": [
+                {
+                    "id": "l0",
+                    "box": [0, 0, 500, 20],
+                    "words": [{"text": w, "box": [50 * i, 0, 50 * i + 40, 20], "conf": 1} for i, w in enumerate(text.split())],
+                }
+            ]
+        }
+
+    both = compare(
+        "the quick brown fox jumps over", [checker("the quick brcwn fox jumps over"), checker("tlie quick brown fox jumps ovcr")]
+    )
+    assert both["diffs"] == [] and both["share"] == 1
+    assert [d["first"] for d in compare("the cat", [checker("the eat"), checker("the oat")])["diffs"]] == [["cat"]]
+
+
+def test_a_mark_at_the_head_of_a_paragraph_is_a_mark():
+    from rebind.text import parse_line
+
+    assert parse_line("^hRichard the 3d.")[:2] == [{"ref": "h"}, {"t": "Richard", "i": False}]
+
+
+def test_a_paragraph_run_together_is_cut_into_its_printed_lines():
+    from rebind.reconcile.align import printed_lines
+
+    rows = [
+        "the first printed line of a long paragraph that",
+        "goes on over a second line and then on to a third",
+        "which is the last of them",
+    ]
+    second = {
+        "lines": [
+            {
+                "id": f"l{i}",
+                "box": [0, 40 * i, 900, 40 * i + 30],
+                "words": [
+                    {"text": w, "box": [60 * k, 40 * i, 60 * k + 50, 40 * i + 30], "conf": 1} for k, w in enumerate(row.split())
+                ],
+            }
+            for i, row in enumerate(rows)
+        ]
+    }
+    lines = printed_lines("A Heading\n" + " ".join(rows), second)
+    assert [" ".join(t["t"] for t in ln["tokens"]) for ln in lines] == ["A Heading", *rows]
+    assert len({ln["id"] for ln in lines}) == 4
+
+
+def test_headings_told_apart_by_rules_alone():
+    from rebind.structure.label import guess_after
+    from rebind.structure.measure import Line
+
+    def line(text, **more):
+        ln = Line.__new__(Line)
+        base = {
+            "text": text,
+            "label": "body",
+            "col": 0,
+            "caps": text.isupper(),
+            "gap": 1.0,
+            "indent": 0.0,
+            "short": 0.0,
+        }
+        for k, v in {**base, **more}.items():
+            object.__setattr__(ln, k, v)
+        return ln
+
+    top = line("CHAPTER II.", indent=6.8, short=6.7)
+    top.label = guess_after(top, None)
+    assert top.label == "chapter_heading"  # first on its page, so no space was measured above it
+    assert guess_after(line("Some Ancient Customs and Superstitions.", gap=3.0), top) == "heading_continued"
+    assert guess_after(line("\"Yes, I will leave my father's halls,", gap=3.0), top) != "heading_continued"

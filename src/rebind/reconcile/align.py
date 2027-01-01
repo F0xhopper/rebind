@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import collections
+import copy
 import difflib
 import statistics
 
@@ -28,9 +29,34 @@ def first_lines(text: str) -> list[dict]:
     return out
 
 
-def align(text: str, second: dict) -> dict:
-    """{'lines': the first reading with boxes, 'diffs': places where the readings differ, 'share': how much they agree}"""
+LONG = 110  # no printed line has this many letters: the reader ran a whole paragraph together
+
+
+def printed_lines(text: str, second: dict) -> list[dict]:
+    """The first reading's lines. A paragraph it ran together is cut where the second reading steps to another line."""
     lines = first_lines(text)
+    if not any(len(" ".join(t.get("t", "") for t in ln["tokens"])) > LONG for ln in lines):
+        return lines
+    out: list[dict] = []
+    for plain_line, placed in zip(lines, align(lines, second)["lines"], strict=True):
+        if len(" ".join(t.get("t", "") for t in plain_line["tokens"])) <= LONG:
+            out.append(plain_line)
+            continue
+        parts: list[list[dict]] = [[]]
+        last = None
+        for t, p in zip(plain_line["tokens"], placed["tokens"], strict=True):
+            box = p.get("box") if p.get("s") == "agreed" else None
+            if box and last and abs((box[1] + box[3]) - (last[1] + last[3])) > 1.2 * min(box[3] - box[1], last[3] - last[1]):
+                parts.append([])
+            last = box or last
+            parts[-1].append(t)
+        out += [{**plain_line, "id": plain_line["id"] + (f"x{i}" if i else ""), "tokens": x} for i, x in enumerate(parts) if x]
+    return out
+
+
+def align(text: str | list[dict], second: dict) -> dict:
+    """{'lines': the first reading with boxes, 'diffs': places where the readings differ, 'share': how much they agree}"""
+    lines = first_lines(text) if isinstance(text, str) else copy.deepcopy(text)
     a = [(li, ti, t) for li, ln in enumerate(lines) for ti, t in enumerate(ln["tokens"]) if "t" in t and key(t["t"])]
     b = [(si, w) for si, ln in enumerate(second["lines"]) for w in ln["words"] if key(w["text"])]
     ka, kb = [key(t["t"]) for _, _, t in a], [key(w["text"]) for _, w in b]

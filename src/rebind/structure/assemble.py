@@ -12,7 +12,7 @@ from .. import corrections
 from ..book import Book
 from ..read import in_scope
 from ..text import EDGE, is_number, key, known, letters
-from .label import HEADING, REMOVED, starts_note
+from .label import HEADING, REMOVED, UNCHECKED, starts_note
 from .measure import Line, load
 from .typography import capital, clean, title_case, typeset
 
@@ -600,6 +600,16 @@ class Assembler:
     # checks
 
     def check(self) -> None:
+        loose = [ln for lines in self.pages.values() for ln in lines if ln.why == UNCHECKED]
+        if loose:
+            self.issue(
+                "labels_unchecked",
+                loose[0].page,
+                None,
+                f"{len(loose)} lines, mostly headings and verse, were told apart by rules alone. Run the book again without "
+                "'free' to have them checked.",
+                2,
+            )
         if not self.sections:
             self.issue("no_text", self.scope[0]["n"], None, "No text was found in this book.", 1)
         heads = {s["title"]: s for s in self.sections if s["title"]}

@@ -55,6 +55,7 @@ def label(book: Book, ctx: Context) -> None:
         gutters = dict.fromkeys(running)
     for n in running:
         set_columns(pages[n], gutters[n])
+    drawn = {n: pictures.find(book.image(n), pages[n], shape_step(pages[n]), gutters[n]) for n in running}
     shape = book_shape({n: pages[n] for n in running} or pages)
     for n, lines in pages.items():
         fill(lines, shape, scope[n]["height"])
@@ -72,14 +73,15 @@ def label(book: Book, ctx: Context) -> None:
     footnotes({n: pages[n] for n in running})
     tables({n: pages[n] for n in running})
     printed = printed_numbers(pages, [p["n"] for p in in_scope(book)])
+    for n in running:
+        captions(pages[n], drawn[n])
     asked = open_lines({n: pages[n] for n in running}) + [
         ln for n in scope if scope[n]["kind"] in ("dedication", "epigraph") for ln in pages[n] if ln.label == "body"
     ]
     if asked and not offline(book):
         ask_model(book, ctx, pages, scope, asked, printed)
     else:
-        for ln in asked:
-            ln.label, ln.why = guess(ln), "a rule, unchecked"
+        guess_all(pages, asked)
     below_notes({n: pages[n] for n in running}, is_old(book))
     for n, lines in pages.items():
         rows = [
@@ -94,9 +96,8 @@ def label(book: Book, ctx: Context) -> None:
             }
             for ln in lines
         ]
-        found = pictures.find(book.image(n), lines, shape.step, gutters[n]) if scope[n]["kind"] == "text" else []
         book.write_json(
-            {"n": n, "printed": printed.get(n, ""), "lines": rows, "gutter": gutters.get(n), "pictures": found},
+            {"n": n, "printed": printed.get(n, ""), "lines": rows, "gutter": gutters.get(n), "pictures": drawn.get(n, [])},
             "labels",
             f"{n:04d}.json",
         )
@@ -254,6 +255,9 @@ def footnotes(pages: dict[int, list[Line]]) -> None:
         open_note = j < len(live) and not re.search(r"[.!?][\"'”’)]*$", live[-1].text)
 
 
+LEADER = re.compile(r"(?:[.…·]\s?){4,}\s*\S")
+
+
 def tables(pages: dict[int, list[Line]]) -> None:
     """Rows with wide gaps between words, one under another. Shown as a picture rather than squeezed into prose."""
     for lines in pages.values():
@@ -264,6 +268,7 @@ def tables(pages: dict[int, list[Line]]) -> None:
                 boxes = [t["box"] for t in ln.tokens if t.get("box")]
                 tall = max(1, ln.box[3] - ln.box[1])
                 wide = sum(b[0] - a[2] > 1.8 * tall for a, b in zip(boxes, boxes[1:], strict=False)) >= 1
+                wide = wide or bool(LEADER.search(ln.text))
             if ln and wide:
                 row.append(ln)
                 continue
@@ -271,6 +276,13 @@ def tables(pages: dict[int, list[Line]]) -> None:
                 for r in row:
                     r.label, r.why = "table", "wide gaps in several rows together"
             row = []
+        # a row that runs over two lines, or whose gap was not seen, in the middle of a table
+        inside = [i for i, ln in enumerate(lines) if ln.label == "table"]
+        for i, j in zip(inside, inside[1:], strict=False):
+            between = lines[i + 1 : j]
+            if len(between) <= 3 and all(ln.label == "body" and ln.col == lines[i].col for ln in between):
+                for ln in between:
+                    ln.label, ln.why = "table", "between rows of a table"
 
 
 def printed_numbers(pages: dict[int, list[Line]], scope: Iterable[int]) -> dict[int, str]:
@@ -348,11 +360,84 @@ def open_lines(pages: dict[int, list[Line]]) -> list[Line]:
             odd = odd or (ln.indent > 0.8 and ln.short > 2.5 and i + 1 < len(live) and live[i + 1].indent > 0.8)
             odd = odd or (ln.indent > 0.8 and i > 0 and live[i - 1].indent > 0.8 and live[i - 1].short > 2.5 and ln.short > 2.5)
             odd = odd or all(t.get("i") for t in ln.tokens if "t" in t) and ln.short > 2
+            odd = odd or (i > 0 and BARE.fullmatch(live[i - 1].text.strip()) is not None and ln.gap > 1.5)
             if letters([ln.text]) in ENDING:
                 ln.label, ln.why = "ending", "says so"
             elif odd:
                 out.append(ln)
     return out
+
+
+def shape_step(lines: list[Line]) -> float:
+    """The usual distance between lines on this page."""
+    rows = [ln for ln in lines if not ln.guessed and len(ln.text) > 15]
+    steps = sorted(b.box[3] - a.box[3] for a, b in zip(rows, rows[1:], strict=False) if b.box[3] > a.box[3])
+    return float(steps[len(steps) // 2]) if steps else 60.0
+
+
+def captions(lines: list[Line], drawn: list[list[int]]) -> None:
+    """The few short or centred lines right under a picture."""
+    step = shape_step(lines)
+    for box in drawn:
+        bottom, taken = box[3], 0
+        for ln in lines:
+            under = ln.label == "body" and not ln.guessed and ln.box[0] < box[2] and ln.box[2] > box[0]
+            if not under or not -0.5 * step < ln.box[1] - bottom:
+                continue
+            near = ln.box[1] - bottom < (4 if not taken else 0.9) * step
+            inside = ln.box[0] > box[0] - 2 * step and ln.box[2] < box[2] + 2 * step
+            if not near or not inside or taken >= 5 or not (ln.centred or ln.short > 4 or ln.caps):
+                break
+            ln.label, ln.why = "caption", "right under a picture"
+            bottom, taken = ln.box[3], taken + 1
+
+
+UNCHECKED = "a rule, unchecked"
+
+
+def guess_all(pages: dict[int, list[Line]], asked: list[Line]) -> None:
+    """Labels from rules alone, when no model may be asked. Plain text unless something says otherwise."""
+    wanted = {id(ln) for ln in asked}
+    for lines in pages.values():
+        above: Line | None = None
+        for ln in lines:
+            if id(ln) in wanted:
+                ln.label, ln.why = guess_after(ln, above), UNCHECKED
+            if ln.label not in REMOVED:
+                above = ln
+
+
+BARE = re.compile(r"(?i)(chapter|book|part)\s+([ivxlcdm]+|\d+)\W*")  # a number and no title
+
+
+def guess_after(ln: Line, above: Line | None) -> str:
+    said = HEADING.match(ln.text)
+    headed = (
+        above is not None and above.label in ("chapter_heading", "section_heading", "heading_continued") and above.col == ln.col
+    )
+    apart = ln.centred or ln.caps
+    if not any(c.isalnum() for c in ln.text):
+        return "ornament"
+    if BARE.fullmatch(ln.text.strip()) and (apart or ln.short > 2):
+        return "chapter_heading"
+    if said and said.group(2) and len(ln.text) < 90 and (apart or ln.short > 2) and ln.gap > 1.2:
+        return "chapter_heading"
+    if (
+        headed
+        and above
+        and BARE.fullmatch(above.text.strip())
+        and len(ln.text) < 90
+        and not re.match(r"[\"'“‘]|.*,$", ln.text)  # a verse set at the head of the chapter
+        and ln.gap < 4
+    ):
+        return "heading_continued"  # the title under a bare chapter number
+    if headed and above and apart and ln.gap < 3.2 and len(ln.text) < 90 and (ln.caps == above.caps or HEADING.match(above.text)):
+        return "heading_continued"
+    if apart and ln.gap > 1.25 and len(ln.text) < 80 and not re.search(r"[,;]$", ln.text) and len(key(ln.text)) > 3:
+        return "section_heading"
+    if above is not None and above.label == "verse" and ln.short > 2 and ln.gap < 1.5:
+        return "verse"
+    return "verse" if 1.2 < ln.indent < 9 and ln.short > 2.5 and ln.text[:1].isupper() and not ln.centred else "body"
 
 
 def guess(ln: Line) -> str:
@@ -437,7 +522,9 @@ def ask_model(
         saved = book.read_json("decisions", "labels.json", default={})
         if ctx.free and k not in saved:  # what was said before about the same lines still holds
             before = {ident: lab for old in saved.values() for ident, lab in old.items()}
-            got = {ident: before.get(ident, "unknown") for ident in ids}
+            guess_all(pages, [ln for ident, ln in ids.items() if ident not in before])
+            ids = {ident: ln for ident, ln in ids.items() if ident in before}
+            got = before
         elif k not in saved:
             got = claude.label(ctx, prompt, list(ids), MODEL_LABELS)
             if not got:

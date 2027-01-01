@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -335,3 +336,22 @@ def test_one_upload_makes_a_finished_book(api, scans, tmp_path):
     r = api.put("/v1/books/upload?filename=b.zip&cap_usd=5", content=z.read_bytes())
     work_once(api.queue, "w")
     assert api.get(f"/v1/books/{r.json()['id']}").json()["state"] == "built"
+
+
+def test_a_book_can_be_finished_for_free_when_the_money_runs_out(api, scans, engines):
+    engines.misread = {"bridge": "hridge", "lantern": "lantem", "forest": "forcst", "stone": "stonc"}
+    b = ready(api, scans)
+    run(api, b)
+    drain(api)
+    book = library.find(b, api.work)
+    spent = book.spent()
+    for folder in ("decisions", "labels", "text", "out"):
+        shutil.rmtree(book.path(folder), ignore_errors=True)
+    book.path("stages", "build.json").unlink()
+    r = api.post(f"/v1/books/{b}/run", json={"cap_usd": 5, "accept_details": True, "free": True})
+    assert r.status_code == 202
+    drain(api)
+    s = api.get(f"/v1/books/{b}").json()
+    assert s["state"] == "built" and book.spent() == spent and s["open_items"] >= 0
+    kept = [x for p in book.path("decisions").glob("0*.json") for x in json.loads(p.read_text())]
+    assert all(x["answer"] != "none" for x in kept)  # a later run may still ask

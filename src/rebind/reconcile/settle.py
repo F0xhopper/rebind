@@ -15,7 +15,7 @@ from ..context import Context
 from ..engines import claude
 from ..read import NOT_READ, in_scope, is_old, offline
 from ..text import EDGE, key, known, letters, parse_line, plain
-from .align import align, union
+from .align import align, printed_lines, union
 
 HARD_SHARE = 0.85  # readings that agree on less than this send the page to the careful reader
 AUDIT_LINES, AUDIT_RULED = 24, 12
@@ -42,16 +42,35 @@ def context(tokens: list[str], i1: int, i2: int) -> str:
 
 def compare(text: str, readings: list[dict]) -> dict:
     """The first reading against one or two checking readings. A word that either of them saw is agreed."""
-    tries = sorted((align(text, r) for r in readings), key=lambda a: a["share"], reverse=True)
+    best_reading = max(readings, key=lambda r: align(text, r)["share"]) if len(readings) > 1 else readings[0]
+    lines = printed_lines(text, best_reading)
+    tries = sorted((align(lines, r) for r in readings), key=lambda a: a["share"], reverse=True)
     best = tries[0]
     if len(tries) > 1:
+        mine_before = {ln["id"]: {"tokens": [{"s": t.get("s")} for t in ln["tokens"]]} for ln in best["lines"]}
         seen = [[t.get("s") == "agreed" for t in ln["tokens"]] for ln in tries[1]["lines"]]
         for d in best["diffs"]:
             if d["at"] and all(seen[li][ti] for li, ti in d["at"]):
                 d["backed"] = True
                 for li, ti in d["at"]:
-                    best["lines"][li]["tokens"][ti]["s"] = "agreed"
+                    best["lines"][li]["tokens"][ti].update(tries[1]["lines"][li]["tokens"][ti])
+            elif d["after"] and d["after"][0] >= 0 and len(d["second"]) < 4:
+                # a word that only one checker has: two against one, if the other checker read the words on both sides
+                li, ti = d["after"]
+                row = [seen[li][i] for i in range(ti, len(seen[li])) if "t" in best["lines"][li]["tokens"][i]][:2]
+                extra = {key(w) for x in tries[1]["diffs"] if not x["at"] and x["after"][0] == li for w in x["second"]}
+                d["backed"] = len(row) == 2 and all(row) and not extra & {key(w) for w in d["second"]}
         best["diffs"] = [d for d in best["diffs"] if not d.get("backed")]
+        for mine, other in zip(best["lines"], tries[1]["lines"], strict=True):  # each line's place from whoever read it better
+            a, b = (sum(t.get("s") == "agreed" for t in ln["tokens"]) for ln in (mine_before[mine["id"]], other))
+            wide = lambda ln: ln["box"][2] - ln["box"][0] if ln["box"] else 0  # noqa: E731
+            if (
+                other["box"]
+                and not other.get("guessed")
+                and (b > a or mine.get("guessed") or (b == a and wide(other) > wide(mine)))
+            ):
+                mine["box"] = other["box"]
+                mine.pop("guessed", None)
         words = [t for ln in best["lines"] for t in ln["tokens"] if "t" in t and key(t["t"])]
         agreed = sum(t.get("s") == "agreed" for t in words)
         best["share"] = round(2 * agreed / max(1, len(words) + best["second_words"]), 4)
@@ -210,9 +229,6 @@ def settle(book: Book, ctx: Context) -> None:
         )
 
 
-SLIPS = {frozenset(x) for x in ("hk", "bk", "bh", "jt", "fj", "il")}  # what the checker mistakes for what in old italics
-
-
 def rule(d: dict, vocab: collections.Counter, old: bool) -> str:
     """How a difference is handled before anyone is asked: 'format', 'marker', 'speck', 'rule', 'ask' or 'review'."""
     if d["kind"] in ("format", "marker", "speck"):
@@ -220,22 +236,14 @@ def rule(d: dict, vocab: collections.Counter, old: bool) -> str:
     if d["kind"] == "garbled":
         return "review"
     a, b = [key(w) for w in d["first"]], [key(w) for w in d["second"]]
-    if old and len(a) == len(b) == 1 and len(a[0]) == len(b[0]) > 2:
-        # a real word against a string that is no word, one known slip of the eye apart
+    if len(a) == len(b) == 1 and a[0].isalpha() and len(a[0]) > 2:
+        # a real word against a string that is no word. When this was still asked, the real word was right 88 times out of 88.
         real, other = (known(x) or vocab[x] > 1 for x in (a[0], b[0]))
-        apart = {frozenset(x) for x in zip(a[0], b[0], strict=True) if x[0] != x[1]}
-        if real != other and apart == {frozenset("fs")}:
-            d["answer"], d["text"] = ("first" if real else "second"), ""
+        if old and real != other and len(a[0]) == len(b[0]) and a[0].replace("f", "s") == b[0].replace("f", "s"):
+            d["answer"], d["text"] = ("first" if real else "second"), ""  # an f for a long s, in either reading
             d["ruled"] = d["answer"]
             return "rule"
-        if real and not other and len(apart) == 1 and apart <= SLIPS:
-            return "rule"
-    if len(a) == len(b) == 1 and a[0].isalpha() and vocab[a[0]] >= 2 and not vocab[b[0]] and len(a[0]) > 2:
-        swapped = old and a[0].replace("f", "s") == b[0].replace("f", "s")  # f for a long s: always look
-        plausible_misprint = (
-            b[0].isalpha() and len(a[0]) == len(b[0]) and sum(x != y for x, y in zip(a[0], b[0], strict=True)) == 1
-        )
-        if not swapped and not plausible_misprint and fuzz.ratio(a[0], b[0]) >= 55:
+        if real and not other and len(a[0]) > 3 and fuzz.ratio(a[0], b[0]) >= 60:
             return "rule"
     return "ask"
 

@@ -171,6 +171,7 @@ class Writer:
     def section(self, s: dict) -> None:
         where, out = s["id"], []
         level1 = False
+        first_entry = len(self.toc)
         for k, b in enumerate(s["blocks"]):
             kind = b["type"]
             if kind == "heading":
@@ -210,7 +211,7 @@ class Writer:
             name = s["title"] or NAMES[s["type"]]
             if s["type"] == "index":
                 out.insert(0, f"<h2>{esc(name)}</h2>")
-            self.toc.append((1, name, f"{where}.xhtml"))
+            self.toc.insert(first_entry, (1, name, f"{where}.xhtml"))  # before the headings inside it
         for note in s["notes"]:
             k = note["number"]
             back = (
