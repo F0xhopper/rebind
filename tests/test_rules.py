@@ -332,3 +332,11 @@ def test_a_caption_is_found_when_the_columns_come_first():
     under = line("c", [150, 560, 750, 590], "Cottage in Water Lane, where he was born.", indent=3.0, short=3.0)
     captions([*column, under], [[100, 100, 800, 520]])
     assert under.label == "caption" and all(x.label == "body" for x in column)
+
+
+def test_a_corrected_word_keeps_the_punctuation_round_it():
+    from rebind.reconcile.settle import same_edges
+
+    assert same_edges("Seffa.”", "Sessa.") == "Sessa.”"
+    assert same_edges("“torrent,”", "current") == "“current,”"
+    assert same_edges("(tho", "the") == "(the"

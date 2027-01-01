@@ -339,10 +339,13 @@ def deletes(d: dict) -> bool:
 
 
 def same_edges(old_word: str, new_word: str) -> str:
-    """The judge was told to ignore punctuation, so the first reading's stays."""
-    e = re.escape(EDGE)
-    head, tail = re.match(rf"^[{e}]*", old_word), re.search(rf"[{e}]*$", old_word)
-    return (head.group(0) if head else "") + new_word.strip(EDGE) + (tail.group(0) if tail else "")
+    """The judge was told to ignore punctuation, so the first reading's stays, curly quotes and long dashes included."""
+    marks = EDGE + "“”‘’—–"
+    bare = old_word.strip(marks)
+    if not bare:
+        return new_word
+    at = old_word.index(bare)
+    return old_word[:at] + new_word.strip(marks) + old_word[at + len(bare) :]
 
 
 def apply(r: dict, old: bool) -> None:
