@@ -9,7 +9,7 @@ from dataclasses import replace
 
 from rapidfuzz import fuzz
 
-from .. import corrections
+from .. import corrections, marks
 from ..book import Book
 from ..read import in_scope
 from ..text import EDGE, is_name, is_number, key, known, letters
@@ -263,7 +263,9 @@ class Assembler:
             steps = sorted(b.box[3] - a.box[3] for a, b in zip(rows, rows[1:], strict=False) if b.box[3] > a.box[3])
             self.pitch[n] = float(steps[len(steps) // 2]) if steps else 0.0
         self.words_and_labels()
-        for lines in self.pages.values():
+        found = book.read_json("proof", "marks.json", default={}) or {}
+        for n, lines in self.pages.items():
+            marks.put(lines, found.get(str(n), {}).get("marks", []))
             free_signs(lines)
             notes_within(lines)
             section_signs(lines)
@@ -955,6 +957,9 @@ class Assembler:
             number, name = text[: m.end() + again.end()], text[m.end() + again.end() :].strip(" .:—-")
         elif m and m.group(2):
             number, name = text[: m.end()].strip(" .:—-"), text[m.end() :].strip(" .:—-")
+        elif b["level"] == 1 and (k := next((k for k, x in enumerate(raw[1:], 1) if BARE.fullmatch(x)), 0)):
+            # 'The Fifth Mansions', 'Chapter I', and what the chapter is about
+            number, name = ", ".join(x.strip(" .") for x in raw[: k + 1]), " ".join(raw[k + 1 :])
         elif len(raw) > 1 and is_number(raw[0].strip(" .")):
             number, name = raw[0].strip(" ."), " ".join(raw[1:])
         else:

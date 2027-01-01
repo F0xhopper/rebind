@@ -18,6 +18,7 @@ from typing import Any
 
 from PIL import Image
 
+from . import marks
 from .book import Book, digest
 from .context import Context
 from .corrections import Correction
@@ -460,6 +461,12 @@ def proof(book: Book, ctx: Context) -> bool:
         return out
 
     a = assemble(book)
+    unpaired = {i["page"] for i in a.issues if i["kind"] in ("note_alone", "note_mark")}
+    try:
+        if unpaired and marks.find(book, ctx, a.pages, unpaired):
+            a = assemble(book)
+    except (CapReached, ProviderCredit, ProviderDown) as e:
+        book.event("note", text=f"The marks of some notes were not looked for. {e}")
     texts = page_texts(a.result)
     first = texts
     fresh = {n: t for n, t in texts.items() if pages.get(n, {}).get("key") != key_of(t)}

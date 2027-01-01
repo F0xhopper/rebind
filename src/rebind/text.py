@@ -28,6 +28,7 @@ def parse_line(line: str) -> list[dict]:
     """A line of the first reading as tokens: {'t': text, 'i': italic} for words, {'ref': mark} for footnote marks."""
     line = unicodedata.normalize("NFC", line).strip()
     line = re.sub(r"([⁰¹²³⁴⁵⁶⁷⁸⁹]+)", lambda m: "^" + m.group(1).translate(SUPERSCRIPT), line)
+    line = re.sub(r"(?<![\w*])\*(?=[^\W\d_])([^*]*[^\s*])\*(?![\w*])", r"_\1_", line)  # *Life,* is another way to write _Life,_
     out: list[dict] = []
     italic = False
     for chunk in line.split():
