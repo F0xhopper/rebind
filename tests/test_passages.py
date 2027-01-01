@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from rebind.structure.measure import Line
 
 
@@ -13,7 +15,7 @@ def words(ident, y, *placed, tall=30):
     """A line whose words stand at the given places."""
     tokens = [{"t": t, "box": [x, y, x + 12 * len(t), y + tall]} for x, t in placed]
     box = [tokens[0]["box"][0], y, tokens[-1]["box"][2], y + tall]
-    return Line(1, str(ident), tokens, box, text=" ".join(t["t"] for t in tokens))
+    return Line(1, str(ident), tokens, box, text=" ".join(t for _, t in placed))
 
 
 def four_parts(top_left, bottom_left, top_right, bottom_right):
@@ -270,7 +272,7 @@ def test_a_long_contents_page_shows_the_chapters_and_the_menu_keeps_the_rest():
 
     def nav(n):
         toc = [(1, "Chapter I", "a.xhtml"), *[(2, f"Part {i}", f"a.xhtml#p{i}") for i in range(n)]]
-        w = SimpleNamespace(toc=toc, pages=[], page=lambda title, body, lang: body)
+        w: Any = SimpleNamespace(toc=toc, pages=[], page=lambda title, body, lang: body)
         w.tree = lambda: Writer.tree(w)
         return Writer.nav(w, "a", False)
 
