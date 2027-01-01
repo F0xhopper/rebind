@@ -188,3 +188,51 @@ def test_a_quotation_closed_before_a_dash_opens_rightly():
     from rebind.structure.typography import typeset
 
     assert typeset([{"t": "'evil"}, {"t": "is"}, {"t": "not,'—that"}])[0]["t"] == "‘evil"
+
+
+def test_a_run_of_numbered_headings():
+    from rebind.structure.label import numbered_heads
+
+    def page(n: int, number: str, gap: float = 1.6) -> list[Line]:
+        rows = [("and so the text goes on to its end.", 1.0), (f"QUESTION {number}.—Whether the sea is deeper", gap)]
+        rows += [("than the sky is high.", 0.9), ("The sea is measured with a line.", 1.4)]
+        out = [row(k, t, k / 9, gap=g) for k, (t, g) in enumerate(rows, 1)]
+        for ln in out:
+            ln.page = n
+        return out
+
+    pages = {k: page(k, number) for k, number in enumerate(("IV", "V", "VI", "VII"), 1)}
+    numbered_heads(pages)
+    assert all([ln.label for ln in p] == ["body", "section_heading", "heading_continued", "body"] for p in pages.values())
+    for pages in (
+        {k: page(k, number) for k, number in enumerate(("IV", "V", "VI"), 1)},  # too few to tell
+        {k: page(k, number) for k, number in enumerate(("IV", "II", "IX", "I"), 1)},  # not in order: references
+        {k: page(k, number, 1.0) for k, number in enumerate(("IV", "V", "VI", "VII"), 1)},  # in the run of the text
+    ):
+        numbered_heads(pages)
+        assert {ln.label for p in pages.values() for ln in p} == {"body"}
+
+
+def test_italics_that_begin_after_a_dash():
+    from rebind.structure.typography import typeset
+    from rebind.text import parse_line
+
+    got = typeset(parse_line("Question II.—_Whether it is_ so"))
+    assert [(t["t"], t["i"], t["sp"]) for t in got[1:4]] == [("II.—", False, True), ("Whether", True, False), ("it", True, True)]
+
+
+def test_a_double_bar_is_a_note_mark():
+    from rebind.text import parse_line
+
+    got = parse_line("over Justin § and Irenæus ||), in his")
+    assert [t.get("ref") or t["t"] for t in got] == ["over", "Justin", "§", "and", "Irenæus),", "‖", "in", "his"]
+    assert parse_line("|| Apology, towards the end.")[0] == {"ref": "‖"}
+
+
+def test_no_space_after_the_dash_in_a_title():
+    from rebind.text import parse_line
+    from test_notes_and_titles import assembler
+
+    b = {"level": 2, "page": 1, "lines": [parse_line("QUESTION II.—_Whether the sea_"), parse_line("_is deep._")]}
+    assembler().title_of({"title": ""}, b)
+    assert b["name"] == "Question II.—Whether the sea is deep"

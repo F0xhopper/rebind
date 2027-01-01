@@ -169,7 +169,7 @@ def title_case(text: str, vocab: dict[str, dict[str, int]] | None = None) -> str
             not bare.isupper()
             or re.fullmatch(r"(?=[IVXLCM])M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})", bare)
             and len(bare) > 1
-            or re.fullmatch(r"(\w\.)+", w)
+            or re.fullmatch(r"(\w\.)+[,;:]?", w)
             or re.fullmatch(r"\d+[A-Z]", bare)
         ):
             out.append(w)

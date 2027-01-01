@@ -29,6 +29,9 @@ def parse_line(line: str) -> list[dict]:
     line = unicodedata.normalize("NFC", line).strip()
     line = re.sub(r"([⁰¹²³⁴⁵⁶⁷⁸⁹]+)", lambda m: "^" + m.group(1).translate(SUPERSCRIPT), line)
     line = re.sub(r"(?<![\w*])\*(?=[^\W\d_])([^*]*[^\s*])\*(?![\w*])", r"_\1_", line)  # *Life,* is another way to write _Life,_
+    line = line.replace("||", "‖")
+    line = re.sub(rf"(?<=\w)\s+([{SIGNS}]{{1,3}})(?=[.,;:!?)])", r"\1", line)  # 'and Irenæus ‖), says'
+    line = re.sub(r"(?<=[^\s_])—_(?=[^\s_])", "— _", line)  # 'Question II.—_What is meant_': the italics begin after the dash
     out: list[dict] = []
     italic = False
     for chunk in line.split():

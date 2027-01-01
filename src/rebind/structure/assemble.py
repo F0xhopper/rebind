@@ -947,7 +947,7 @@ class Assembler:
             if x and first is not None and re.search(r"\w-$", x[-1].get("t", "")):
                 x[-1] = self.hyphen(x[-1], y.pop(first), b["page"])
         b["lines"] = [x for x in b["lines"] if x]
-        raw = [" ".join(t["t"] for t in typeset(x, "modern") if "t" in t) for x in b["lines"]]
+        raw = ["".join(" " * t["sp"] + t["t"] for t in typeset(x, "modern") if "t" in t).strip() for x in b["lines"]]
         marks = [t for x in b["lines"] for t in x if "page" in t]
         refs = [t for x in b["lines"] for t in x if "ref" in t]
         text = " ".join(raw).strip()
@@ -967,7 +967,7 @@ class Assembler:
             if b["level"] == 1 and m2 and len(text) > m2.end():
                 number, name = m2.group(1), text[m2.end() :].strip()
         number, name = title_case(number), title_case(name)
-        name = name[:-1] if name.endswith(".") and not name.endswith("..") and name.count(".") == 1 else name
+        name = name[:-1] if name.endswith(".") and not name.endswith("..") and len(re.findall(r"\.(?!—)", name)) == 1 else name
         b.update(number=number, name=name, text=": ".join(x for x in (number, name) if x), marks=marks, refs=refs)
         del b["lines"]
         if b["level"] == 1 and not s["title"]:

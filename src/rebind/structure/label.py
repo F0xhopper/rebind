@@ -133,6 +133,7 @@ def label(book: Book, ctx: Context) -> None:
         ask_model(book, ctx, pages, scope, asked, printed)
     else:
         guess_all(pages, asked)
+    numbered_heads({n: pages[n] for n in running})
     for n in running:
         settled(pages[n])
         if gutters.get(n) is None:
@@ -161,6 +162,41 @@ def label(book: Book, ctx: Context) -> None:
 
 
 HEADS = ("chapter_heading", "section_heading", "sub_heading")
+
+
+NUMBERED = re.compile(r"^([A-Z][A-Za-z]{2,11})\.?\s+([IVXLCDM]+|\d{1,3})\s?[.:—–-]")
+
+
+def numbered_heads(pages: dict[int, list[Line]]) -> None:
+    """'Question XIX.—What is meant', 'Question XX.—Of what comes after': one such line may look like the text round it, but
+    the same word with rising numbers and a space above each is how the book is divided."""
+    found: dict[str, list[tuple[int, int, int]]] = {}
+    loose: dict[str, int] = {}
+    for n in sorted(pages):
+        for i, ln in enumerate(pages[n]):
+            m = NUMBERED.match(ln.text)
+            if not m or ln.guessed or ln.label not in ("body", "quote", "entry", *HEADS):
+                continue
+            word = m.group(1).lower()
+            first = not any(x.label not in REMOVED for x in pages[n][:i])
+            if ln.gap < 1.3 and not first:
+                loose[word] = loose.get(word, 0) + 1
+                continue
+            value = int(m.group(2)) if m.group(2).isdigit() else roman_value(m.group(2))
+            found.setdefault(word, []).append((n, i, value))
+    for word, places in found.items():
+        rising = sum(b[2] == a[2] + 1 for a, b in zip(places, places[1:], strict=False))
+        if len(places) < 4 or rising < 0.7 * (len(places) - 1) or loose.get(word, 0) > 0.2 * len(places):
+            continue
+        for n, i, _ in places:
+            lines = pages[n]
+            if lines[i].label not in HEADS:
+                lines[i].label, lines[i].why = "section_heading", "one of a run of numbered headings"
+            for a, b in zip(lines[i : i + 4], lines[i + 1 : i + 5], strict=False):
+                carries = b.label == "heading_continued" or b.label == "body" and b.gap < 1.12 and a.short < 1.5
+                if not carries or b.col != a.col:
+                    break
+                b.label, b.why = "heading_continued", "carries on a numbered heading"
 
 
 def settled(lines: list[Line]) -> None:

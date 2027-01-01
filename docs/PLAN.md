@@ -6,7 +6,7 @@ How Rebind will be built. It rests on [`RESEARCH.md`](RESEARCH.md) ("R§3.2" poi
 
 ## 0. Where it stands (1 January 2027)
 
-The library, the worker, the API and the command line work. Four books have been through them, and about 55 to 60 pages each of four more:
+The library, the worker, the API and the command line work. Four books have been through them, and about 55 to 60 pages each of five more:
 
 | Book | Kind | Words | Both readings agreed | Spent | Left to review |
 |---|---|---|---|---|---|
@@ -17,9 +17,10 @@ The library, the worker, the API and the command line work. Four books have been
 | Britt, *Hymns of the Breviary and Missal*, 1922 | Latin and English verse side by side, 55 images | 13,426 | 98.4% | $0.97 | 29 |
 | Dionysius, *Divine Names*, tr. Rolt, 1920 | Long footnotes that run over pages, 61 images | 17,639 | 99.3% | $0.52 | 17 |
 | Teresa of Avila, *Interior Castle*, 1921 | Footnotes, long chapter titles, 42 images | 8,740 | 99.2% | $0.38 | 13 |
+| *Catechism of the Council of Trent*, 1908 | Numbered questions, notes marked with signs, 42 images | 13,965 | 99.2% | $0.62 | 9 |
 | Scupoli, *Spiritual Combat*, tr. Barns, 1909 | Footnotes in three languages, chapter summaries, 55 images | 11,821 | 99.3% | $0.45 | 29 |
 
-The fourth is still in copyright in the United States, so it was a private test and none of its text is kept here. All eight pass EPUBCheck with no errors or warnings. Agreement between the readings is not the same as accuracy. Only the first book has been compared with a separate checked text: 0.14% of words differed.
+The fourth is still in copyright in the United States, so it was a private test and none of its text is kept here. All nine pass EPUBCheck with no errors or warnings. Agreement between the readings is not the same as accuracy. Only the first book has been compared with a separate checked text: 0.14% of words differed.
 
 **Proofreading by eye.** Random pages were read against the scans by a second model, which was not told where errors were likely. Each round used pages not read before:
 
@@ -33,6 +34,7 @@ The fourth is still in copyright in the United States, so it was a private test 
 | 5. Three unseen books, before any rule was changed for them | 24 | about 7,800 | one line of 3 words missing |
 | 6. The same three, other pages, after the rules below | 18 | about 5,800 | 0 |
 | 7. *Interior Castle*, unseen, with those rules already in place | 8 | about 2,360 | 0 |
+| 8. The Trent catechism, unseen, same rules | 8 | about 3,450 | 1 |
 
 In round 3 the reading order was right on all 13 pages. Five punctuation marks were certainly wrong, at least three of them specks or stains in the paper read as print. None found in 6,700 words still allows a true rate of up to about 1 in 2,200. The same model family read the book and proofread it, so a mistake both make would not show.
 
@@ -65,6 +67,8 @@ Still wrong: the level of an indented list entry is not shown, and italics somet
 The faults of notes and structure in that table have since been mended, but no fresh pages have been read since. Still wrong: the tiny stanza numbers are often misread or unread, and a few accents and ligatures are lost ("undefilèd", "cœlestium").
 
 **The fifth unseen book, with those rules in place.** The *Interior Castle* had no fault of headings, paragraphs or order on the 8 pages read. What it got wrong was small: one note mark lost and the next one numbered wrongly, and six titles in italics marked with asterisks instead. Both have been mended since. Where a page's notes and marks do not pair up, Sonnet is now shown that page in two larger halves and asked only which words each mark follows. The answer is used if it places every note in order. It mended all five such pages in this book, for about one or two cents a page.
+
+**The sixth unseen book.** In the Trent catechism 11 of the 13 question headings on the pages read were taken for paragraphs, and a note marked ‖ ran into the one before it. The wrong word was "do" for "de", in broken type in a note, and is still there. Now a word that comes back with rising numbers and a space above it ("Question XX.", "Question XXI.") is taken for what it is, a run of headings: all of the book's questions are found. The same rule changed no heading in the older books.
 
 **The last check.** Every finished page is now compared with its scan by Haiku, which may only report faults. It costs about $0.50 for 400 pages. A fault is mended only with a second witness: for the layout, a printed line that begins at the very words it names; for a word or italics, Sonnet looking at that strip. Mended pages are checked again, and a mend that did not help is taken back. The rest goes to review.
 
