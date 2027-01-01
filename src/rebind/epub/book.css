@@ -1,0 +1,42 @@
+/* Font, size, line height, colour and margins of the text belong to the reader, so none are set here. */
+p { margin: 0; text-indent: 1.2em; }
+p.first, blockquote p, .verse p, p.attribution, p.caption, p.margin, p.entry, aside.footnote p { text-indent: 0; }
+h1, h2, h3, h4 { font-weight: normal; text-align: center; line-height: 1.25; margin: 1.6em 0 1em; text-indent: 0; hyphens: none; -webkit-hyphens: none; break-after: avoid; page-break-after: avoid; }
+h1 { font-size: 1.8em; }
+h2 { font-size: 1.45em; margin-top: 2.4em; margin-bottom: 1.4em; }
+h3 { font-size: 1.15em; font-style: italic; }
+h4 { font-size: 1em; font-variant: small-caps; }
+hgroup { margin: 2.4em 0 1.4em; text-align: center; break-after: avoid; page-break-after: avoid; }
+hgroup h2, hgroup h3, hgroup h4 { margin: 0.3em 0 0; }
+p.number { text-indent: 0; text-align: center; font-variant: small-caps; letter-spacing: 0.05em; }
+blockquote { margin: 1em 5%; }
+blockquote.epigraph { font-style: italic; margin: 1.5em 12%; }
+blockquote.epigraph i { font-style: normal; }
+.verse { margin: 1em 5%; }
+.verse p { text-align: left; }
+.line { display: block; text-indent: -1.2em; padding-left: 1.2em; }
+.in1 { padding-left: 2.4em; }
+.in2 { padding-left: 3.6em; }
+.in3 { padding-left: 4.8em; }
+.in4 { padding-left: 6em; }
+p.attribution { text-align: right; margin: 0.4em 0 1em; }
+p.caption { text-align: center; font-size: 0.9em; margin: 0.5em 0 1em; }
+p.margin { font-size: 0.85em; font-style: italic; margin: 0.5em 0; }
+p.entry { padding-left: 1.5em; text-indent: -1.5em; text-align: left; }
+a.noteref { vertical-align: super; font-size: 0.75em; line-height: 0; text-decoration: none; }
+aside.footnote { font-size: 0.9em; margin: 0.6em 0; }
+a.backlink { text-decoration: none; }
+hr.notes { width: 30%; margin: 2em 70% 1em 0; border: 0; border-top: 1px solid; }
+figure { margin: 1em 0; text-align: center; break-inside: avoid; page-break-inside: avoid; }
+img { max-width: 100%; max-height: 95vh; }
+figcaption { font-size: 0.9em; margin-top: 0.5em; }
+.cover { text-align: center; margin: 0; }
+.titlepage { text-align: center; }
+.titlepage p { text-indent: 0; margin: 1em 0; text-align: center; }
+.titlepage h1 { margin-top: 3em; }
+p.subtitle { font-style: italic; }
+p.author { font-size: 1.25em; }
+p.imprint { font-size: 0.9em; }
+nav ol { list-style: none; padding-left: 0; }
+nav ol ol { padding-left: 1.5em; }
+nav li { margin: 0.5em 0; }

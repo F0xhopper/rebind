@@ -1,0 +1,142 @@
+"""Turning printed tokens into typeset text: quotes, spaces, dashes, ligatures. Words are not touched here."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+
+LIGATURES = str.maketrans({"ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "ﬅ": "st", "ﬆ": "st"})
+ELISIONS = {
+    "tis",
+    "twas",
+    "twere",
+    "twill",
+    "twould",
+    "em",
+    "gainst",
+    "neath",
+    "twixt",
+    "midst",
+    "bout",
+    "cause",
+    "til",
+    "tisn't",
+    "twasn't",
+}
+CLOSERS = re.compile(r"^[;:!?,.)\]”’»]+$")
+
+
+def clean(word: str, long_s: str) -> str:
+    word = unicodedata.normalize("NFC", word.translate(LIGATURES)).replace("\u00ad", "")
+    word = re.sub(r"[\u200b-\u200f\u2060\ufeff]", "", word)
+    if long_s != "keep":
+        word = word.replace("ſ", "s")
+    return re.sub(r"-{2,}", "—", word).replace("...", "…")
+
+
+def typeset(tokens: list[dict], long_s: str = "modern") -> list[dict]:
+    """Tokens of one paragraph with spacing decided: each gets 'sp', whether a space comes before it."""
+    out: list[dict] = []
+    glue = True  # nothing before the first word
+    open_double = False
+    for t in tokens:
+        if "t" not in t:
+            out.append(t)
+            continue
+        w = clean(t["t"], long_s)
+        if not w:
+            continue
+        if w in ('"', "“", "”"):
+            w = "”" if open_double else "“"
+        w, open_double = curl(w, open_double)
+        space = not glue
+        glue = False
+        if CLOSERS.match(w) and not w.startswith("…") and out:
+            space = False
+        if re.fullmatch(r"[“‘(\[«]+", w):
+            glue = True
+        if re.fullmatch(r"—+", w):
+            space, glue = False, True
+        elif w.startswith("—") and len(w) > 1 and out:
+            space = False
+        elif w.endswith("—") and len(w) > 1:
+            glue = True
+        # old type set a space before these, inside one chunk as well as between two
+        w = re.sub(r"\s+([;:!?])", r"\1", w)
+        out.append({**t, "t": w, "sp": space})
+    return out
+
+
+def curl(w: str, is_open: bool) -> tuple[str, bool]:
+    chars = list(w)
+    for i, c in enumerate(chars):
+        before = "".join(chars[:i])
+        starts = not re.search(r"[\w.,;:!?…)]", before) or before.endswith(("—", "("))
+        if c in '"“”':
+            opening = c == "“" or (c == '"' and starts and not (is_open and i == len(chars) - 1 and i > 0))
+            if c == "”":
+                opening = False
+            chars[i], is_open = ("“", True) if opening else ("”", False)
+        elif c == "'":
+            rest = "".join(chars[i + 1 :]).strip('.,;:!?"”').lower()
+            opening = starts and rest not in ELISIONS and not re.match(r"\d\ds?$", rest) and bool(rest)
+            chars[i] = "‘" if opening else "’"
+        elif c == "‘" and "".join(chars[i + 1 :]).strip('.,;:!?"”').lower() in ELISIONS:
+            chars[i] = "’"
+    return "".join(chars), is_open
+
+
+SMALL = {
+    "a",
+    "an",
+    "the",
+    "and",
+    "or",
+    "but",
+    "nor",
+    "of",
+    "to",
+    "in",
+    "on",
+    "at",
+    "by",
+    "for",
+    "from",
+    "with",
+    "as",
+    "into",
+    "de",
+    "du",
+    "la",
+    "le",
+    "et",
+    "der",
+    "von",
+    "upon",
+    "is",
+}
+
+
+def title_case(text: str, vocab: dict[str, dict[str, int]] | None = None) -> str:
+    """Capitals set for show, put back to ordinary title case. Roman numerals and initials stay."""
+    words = text.split()
+    out = []
+    for i, w in enumerate(words):
+        bare = re.sub(r"[^\w]", "", w)
+        if (
+            not bare.isupper()
+            or re.fullmatch(r"(?=[IVXLCM])M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})", bare)
+            and len(bare) > 1
+            or re.fullmatch(r"(\w\.)+", w)
+        ):
+            out.append(w)
+            continue
+        low = w.lower()
+        first = i == 0 or i == len(words) - 1 or out[-1].endswith((":", "—", ".", "“"))
+        out.append(low if low.strip(".,;:") in SMALL and not first else "-".join(capital(p) for p in low.split("-")))
+    return " ".join(out)
+
+
+def capital(w: str) -> str:
+    m = re.search(r"\w", w)
+    return w[: m.start()] + w[m.start()].upper() + w[m.start() + 1 :] if m else w

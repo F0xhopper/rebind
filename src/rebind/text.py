@@ -1,0 +1,75 @@
+"""Words: how two readings are compared, and how a line from the first reader is taken apart."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+
+EDGE = ".,;:!?()[]{}\"'*-_/\\|^~<>«»·•¬\u00ad§†‡"
+_FOLD = str.maketrans(
+    {"’": "'", "‘": "'", "“": '"', "”": '"', "—": "-", "–": "-", "æ": "ae", "œ": "oe", "Æ": "AE", "Œ": "OE", "ſ": "s"}
+)
+SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+SIGNS = "*†‡§‖¶"
+
+
+def key(word: str) -> str:
+    """What two readings must share to agree: letters and figures, whatever the quotes, case, ligatures or kind of s."""
+    return unicodedata.normalize("NFKC", word.translate(_FOLD)).strip(EDGE).lower()
+
+
+def letters(words: list[str]) -> str:
+    return re.sub(r"[\W_]", "", unicodedata.normalize("NFKC", "".join(words).translate(_FOLD))).lower()
+
+
+def parse_line(line: str) -> list[dict]:
+    """A line of the first reading as tokens: {'t': text, 'i': italic} for words, {'ref': mark} for footnote marks."""
+    line = unicodedata.normalize("NFC", line).strip()
+    line = re.sub(r"([⁰¹²³⁴⁵⁶⁷⁸⁹]+)", lambda m: "^" + m.group(1).translate(SUPERSCRIPT), line)
+    out: list[dict] = []
+    italic = False
+    for chunk in line.split():
+        # an underscore opens or closes italics only at the edge of a word
+        m = re.match(r"^([^\w_]*)_(?=\S)(.*)$", chunk) if not italic else None
+        if m:
+            italic, chunk = True, m.group(1) + m.group(2)
+        closes = False
+        if italic and "_" in chunk:
+            chunk, closes = chunk.replace("_", "", 1), True
+        chunk = chunk.replace("_", "") if re.search(r"\w_|_\w", chunk) else chunk
+        m = re.match(rf"^(.*?)\^\{{?(\d{{1,3}}|[a-z*†‡§])\}}?([{re.escape('.,;:!?”’)—-' + chr(34) + chr(39))}]*)$", chunk)
+        sign = re.match(rf"^(.*?[\w.,;:!?”’)\"'])([{SIGNS}]{{1,3}})([.,;:!?”’)]*)$", chunk) if not m else None
+        if m:
+            word = m.group(1) + m.group(3)
+            if word:
+                out.append({"t": word, "i": italic})
+            out.append({"ref": m.group(2)})
+        elif sign:
+            out += [{"t": sign.group(1) + sign.group(3), "i": italic}, {"ref": sign.group(2)}]
+        elif re.fullmatch(rf"[{SIGNS}]{{1,3}}", chunk) and chunk != "—":
+            out.append({"ref": chunk})
+        elif chunk:
+            out.append({"t": chunk, "i": italic})
+        if closes:
+            italic = False
+    return out
+
+
+def plain(tokens: list[dict]) -> str:
+    return " ".join(t["t"] for t in tokens if "t" in t)
+
+
+ROMAN = re.compile(r"^(?=[mdclxvi])m{0,3}(cm|cd|d?c{0,4})(xc|xl|l?x{0,4})(ix|iv|v?i{0,4})$", re.I)
+
+
+def is_number(word: str) -> bool:
+    w = word.strip(EDGE + " ")
+    return bool(re.fullmatch(r"\d{1,4}", w) or (w and ROMAN.match(w)))
+
+
+def roman_value(word: str) -> int:
+    values, total = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100, "d": 500, "m": 1000}, 0
+    w = word.lower()
+    for a, b in zip(w, [*w[1:], ""], strict=True):
+        total += -values[a] if b and values[b] > values[a] else values[a]
+    return total
