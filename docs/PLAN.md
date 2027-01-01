@@ -10,13 +10,25 @@ The library, the worker, the API and the command line work. Three books have bee
 
 | Book | Kind | Words | Both readings agreed | Spent | Left to review |
 |---|---|---|---|---|---|
-| Chesterton, *St. Francis of Assisi*, 1923 | Plain modern prose, 200 images | 45,217 | 99.7% | $0.56 | 0 |
-| Farmer, *Essay on the Learning of Shakespeare*, 1767 | Long s, footnotes, 70 images | 10,759 | 98.0% | $0.95 | 8 |
-| Evans, *Bradwell: Ancient and Modern*, 1912 | Two columns, portraits, lists, worn type, 164 images | 101,915 | 99.0% | $4.68 | 207 |
+| Chesterton, *St. Francis of Assisi*, 1923 | Plain modern prose, 200 images | 45,217 | 99.7% | $0.59 | 0 |
+| Farmer, *Essay on the Learning of Shakespeare*, 1767 | Long s, footnotes, 70 images | 10,759 | 98.0% | $1.05 | 9 |
+| Evans, *Bradwell: Ancient and Modern*, 1912 | Two columns, portraits, lists, worn type, 164 images | 101,883 | 99.1% | $4.68 | 241 |
 
 All three pass EPUBCheck with no errors or warnings. Agreement between the readings is not the same as accuracy. Only the first book has been compared with a separate checked text: 0.14% of words differed.
 
-The third book reached its spending cap with its words settled but only 3 of 13 batches of headings and verse checked, so the rest were told apart by rules alone. Worn type and two columns make it dear: $1.97 went on settling about 600 places, and much of the $2.49 spent on reading went on re-reading pages that did not need it (since fixed). Its cost from a fresh start has not been measured.
+**Proofreading by eye.** Twelve random pages were read against the scans by a second model, which was not told where errors were likely:
+
+| Book | Pages | Words | Wrong, missing or added words |
+|---|---|---|---|
+| *St. Francis* | 3 | 773 | 0 |
+| *Essay* | 3 | 628 | 0 in the text of the book |
+| *Bradwell* | 6 | 4,092 | 5 (0.12%), and 2 broken dates marked as unreadable |
+
+This is a small sample. Three *Bradwell* pages already known to be faulty were left out of the draw, so its true rate was probably a little worse. None of the *Essay* pages had footnotes or Greek. The causes found were fixed afterwards, and the new rules have not been proofread on fresh pages.
+
+Labels are weaker than words: 76 of 822 lines on the six *Bradwell* pages had the wrong one, 70 of them in lists. Lists now have their own rule and their own label, `entry`.
+
+**Cost.** The amounts spent include tests, repeats and mistakes since fixed. From a fresh start the three would now cost about $0.30, $0.70 and $2.50 to $3. Those are worked out from the number of questions now asked, not from fresh runs. *Bradwell* reached its cap with only 3 batches of headings and verse checked, so the rest were told apart by rules alone.
 
 **Where the build differs from the plan below**
 
@@ -24,6 +36,10 @@ The third book reached its spending cap with its words settled but only 3 of 13 
 - **A third reading.** Where the fast checker agrees with less than 97.5% of a page, RapidOCR reads it too. A word that either checker saw counts as agreed.
 - **Finishing for free.** `"free": true` builds a book from what has already been paid for, with no paid call. Open doubts go to review.
 - **Worn type.** In modern print, when the judge reads a broken letter literally ("mcors" for "moors"), the real word is kept and the place is listed for review. Names are always put to the judge.
+- **The judge may not delete.** It used to drop real words when a strip was hard to read. Now the words stay and the place is listed for review. Words that only one reading has are not added if they are already in the book close by.
+- **No questions about text the book leaves out.** Running heads, page numbers, catchwords and contents pages are labelled first and not paid for.
+- **The printer's own misprints** ("hestitate") are no longer settled by a rule. The judge looks, and if it reads a word nobody knows, a person is asked.
+- **Bold type, captions, lists and gutters** are found by measurement, at no cost.
 - **The judge's remarks.** An answer that is a comment, a scrap or a whole line is thrown away, and the place goes to review.
 - **The judge runs at medium effort.** It gave the same answer as high effort on 59 of 60 places.
 - **Two columns and pictures among the text** came forward from step 7. Tables still go in as pictures of the page.
@@ -48,7 +64,7 @@ You give Rebind a scanned book. It gives back a finished ebook and tells you how
 - **Structure.** Position, size and repetition say what each line is: body, heading, footnote, running head. A model labels only what the rules leave open.
 - **Rule above all others.** No model ever retypes or tidies the text.
 - **Shape.** A Python library, a worker that runs books, an HTTP API over it, and a small command line. A web page comes later and talks only to the API.
-- **Cost:** about $2 for a 400-page book, up to about $3 when the readings differ a lot (section 11).
+- **Cost:** well under $1 for a clean modern book of 400 pages, and up to about $7 for a worn or crowded one (section 11).
 
 ## 2. What Rebind is, and is not
 
@@ -440,6 +456,8 @@ For 400 pages of ordinary length.
 | Sonnet settles | $0.70 to $2.20 | $0.70 to $2.20 | 0.26 cents a case measured; 0.7 to 2 cases a page |
 | Haiku labels the lines the rules leave open | about $0.10 | about $0.10 | calculated |
 | **Total** | **about $1.20 to $3.30** | **about $1.40 to $2.90** | |
+
+Worked out again from the three real books (section 0), for 400 images: about $0.60 for clean modern prose, $4 for old print with the long s, and $6 to $7 for worn print in two columns.
 
 - Settling is the largest and least certain part. Step 6 measures it. A third free reading, where there is one, settles some cases without a paid call.
 - Dense pages cost more: the two Latin pages came to half a cent each.
