@@ -9,6 +9,7 @@ from typing import Any
 from .. import __version__, corrections
 from ..book import Book
 from ..structure.assemble import Assembler
+from ..structure.label import NO_TEXT
 from ..text import key
 
 ASK = {
@@ -36,12 +37,13 @@ def review_items(a: Assembler) -> list[dict]:
     """Everything a person should look at, riskiest first. Settling one writes a row in the corrections file."""
     out = list(a.issues)
     for n, t in a.texts.items():
+        left_out = {d for ln in a.pages.get(n, []) if ln.label in NO_TEXT for x in ln.tokens if (d := x.get("d"))}
         if t["kind"] in ("title", "imprint", "contents", "illustrations_list"):  # not in the ebook, which has its own
             continue
         for d in t["diffs"]:
             if (
-                not d.get("worn")
-                and (d["how"] not in ("ask", "review") or d.get("answer") in ("first", "second"))
+                not (d.get("worn") or d.get("kept"))
+                and (d["how"] not in ("ask", "review", "unused") or d["id"] in left_out or d.get("answer") in ("first", "second"))
                 or d["id"] in a.human
                 or d["id"] in a.accepted
             ):
@@ -50,6 +52,8 @@ def review_items(a: Assembler) -> list[dict]:
             why = ASK[d["kind"]]
             if d.get("worn"):
                 why = f"The print looks like “{d['worn']}”. This was taken for worn type and “{d.get('used', '')}” kept. Is it a misprint?"
+            elif d.get("kept"):
+                why = "The judge did not find all of these words in the print. They were kept, because only a person may take words out."
             elif d.get("answer") == "neither":
                 why = "Neither reading matched the print; the judge read it a third way. Is that right?"
             out.append(
@@ -105,6 +109,7 @@ def make(a: Assembler, checks: dict, files: dict[str, str]) -> dict[str, Any]:
             "settled": states["settled"],
             "human": states["human"],
             "one_reading": states["single"],
+            "not_in_book": states["unused"],
         },
         "differences": dict(collections.Counter(d["kind"] for _, d in diffs)),
         "decisions": dict(collections.Counter(d.get("answer") or d["how"] for _, d in diffs)),

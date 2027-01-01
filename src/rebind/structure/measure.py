@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import statistics
 from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
 
 from ..text import plain
 
@@ -25,7 +29,12 @@ class Line:
     label: str = "body"
     why: str = ""
     text: str = field(default="")
+    weight: float = 1.0  # thickness of the strokes against the page's usual line: headings in bold are 1.4 and over
     col: int = 0  # 1 and 2 are the left and right columns; 0 runs across the page
+
+    @property
+    def bold(self) -> bool:
+        return self.weight >= 1.4 and sum(c.isalpha() for c in self.text) > 3
 
     @property
     def centred(self) -> bool:
@@ -61,6 +70,26 @@ def load(text: dict) -> list[Line]:
             )
         )
     return out
+
+
+def weigh(path: Path, lines: list[Line]) -> None:
+    """How heavy each line's type is: the average width of a run of ink along the rows of the picture."""
+    here = [ln for ln in lines if not ln.guessed]
+    if len(here) < 8:
+        return
+    with Image.open(path) as im:
+        page = np.asarray(im.convert("L"))
+    found = {}
+    for ln in here:
+        part = page[max(0, ln.box[1]) : ln.box[3], max(0, ln.box[0]) : ln.box[2]]
+        if part.size < 200:
+            continue
+        ink = np.pad(part < (float(part.min()) + float(np.percentile(part, 90))) / 2, ((0, 0), (1, 0)))
+        found[ln.id] = float(ink.sum() / max(1, (ink[:, 1:] & ~ink[:, :-1]).sum()))
+    usual = statistics.median(found.values()) if found else 0
+    for ln in here:
+        if usual and ln.id in found:
+            ln.weight = round(found[ln.id] / usual, 2)
 
 
 def letter_width(ln: Line) -> float:

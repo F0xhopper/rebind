@@ -34,6 +34,17 @@ TYPES = (
 )
 
 
+def captions_of(drawn: list[list[int]], lines: list[Line]) -> dict[str, list[int]]:
+    """Which picture each caption line stands under, by its place: across two columns it is not next in reading order."""
+    out: dict[str, list[int]] = {}
+    for ln in sorted((x for x in lines if x.label == "caption" and not x.guessed), key=lambda x: x.box[1]):
+        tall = ln.box[3] - ln.box[1]
+        over = [b for b in drawn if b[0] < ln.box[2] and ln.box[0] < b[2] and -tall < ln.box[1] - b[3] < 9 * tall]
+        if over:
+            out[ln.id] = max(over, key=lambda b: b[3])
+    return out
+
+
 class Assembler:
     def __init__(self, book: Book):
         self.book = book
@@ -260,8 +271,9 @@ class Assembler:
             body_seen = 0
             drawn = [list(b) for b in (self.book.read_json("labels", f"{n:04d}.json", default={}) or {}).get("pictures", [])]
             under: dict | None = None  # a picture whose caption may come next
+            told = captions_of(drawn, live)
             table: list[Line] = []
-            for ln in [*live, None]:
+            for ln in [*(x for x in live if x.id not in told), None]:
                 if table and (ln is None or ln.label != "table" or ln.col != table[-1].col):
                     self.figure(
                         {
@@ -295,7 +307,8 @@ class Assembler:
                     break
                 for box in [b for b in drawn if b[3] <= ln.box[3] and not ln.guessed and (b[0] < ln.box[2] and ln.box[0] < b[2])]:
                     drawn.remove(box)
-                    under = {"type": "figure", "page": n, "box": box, "caption": "", "alt": "", "end": box[3]}
+                    words = " ".join(x.text for x in live if told.get(x.id) == box)
+                    under = {"type": "figure", "page": n, "box": box, "caption": words, "alt": "", "end": box[3]}
                     self.figure(under)
                 if under and ln.label == "caption" and ln.box[1] - under["end"] < 4 * (ln.box[3] - ln.box[1]):
                     under["caption"] = f"{under['caption']} {ln.text}".strip()
@@ -381,7 +394,8 @@ class Assembler:
                 body_seen += 1
                 before = ln
             for box in drawn:
-                self.figure({"type": "figure", "page": n, "box": box, "caption": "", "alt": ""})
+                words = " ".join(x.text for x in live if told.get(x.id) == box)
+                self.figure({"type": "figure", "page": n, "box": box, "caption": words, "alt": ""})
         self.finish()
         out = self.result = {
             "details": self.details,

@@ -111,7 +111,14 @@ def align(text: str | list[dict], second: dict) -> dict:
 
 
 def pieces(ia: list[int], jb: list[int], a: list, b: list) -> list[tuple[list[int], list[int]]]:
-    """A long difference, cut at printed line ends so that each piece can be shown in one strip."""
+    """A difference, cut so that each piece is one place on the page and can be shown in one strip."""
+    if ia and not jb:  # words found elsewhere leave holes: what is left on each side of a hole is a place of its own
+        runs: list[list[int]] = [[ia[0]]]
+        for i in ia[1:]:
+            if i != runs[-1][-1] + 1 or a[i][0] != a[i - 1][0]:
+                runs.append([])
+            runs[-1].append(i)
+        return [(run, []) for run in runs]
     if len(ia) <= 4 and len(jb) <= 4:
         return [(ia, jb)]
     if ia and jb and len(ia) == len(jb):

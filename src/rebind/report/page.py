@@ -52,6 +52,7 @@ def html(book: Book, r: dict) -> str:
         ("Settled by a rule", w["rule"]),
         ("Settled by a person", w["human"]),
         ("Resting on one reading", w["one_reading"]),
+        ("Page tops, tables and the like, not checked further", w.get("not_in_book", 0)),
     ]
     out = [
         f"<h1>{e(d['title'] or 'Untitled')}</h1><p class=dim>{e(', '.join(str(x) for x in (d['author'], d['publisher'], d['year']) if x))}. "

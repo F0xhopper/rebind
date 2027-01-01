@@ -263,3 +263,72 @@ def test_a_remark_or_a_scrap_is_not_taken_for_print():
     assert not third("hood. But they", "boed.", "hood.")
     assert not third("18[?]1. Sunday", "", "1891. OBADIAH STAFFORD. Stafford Obadiah. — Wesleyan Sunday")
     assert not third("Sluice", "annand NOE", "nothing")
+
+
+def test_the_judge_never_takes_words_out_or_puts_them_in_twice():
+    from rebind.reconcile.settle import deletes, same_place
+
+    assert deletes({"first": ["Smalldale,", "and", "at", "his", "death"], "second": [], "answer": "second"})
+    assert deletes({"first": ["Old", "Chapel."], "second": ["Old"], "answer": "second"})
+    assert not deletes({"first": ["current"], "second": ["torrent"], "answer": "second"})
+    lines = [
+        {
+            "tokens": [
+                {"t": "barn.", "s": "agreed", "box": [10, 50, 60, 70]},
+                {"t": "This", "s": "agreed", "box": [80, 50, 120, 70]},
+            ]
+        }
+    ]
+    assert same_place({"first": [], "after": [0, 0], "second": ["barn."], "box": [10, 50, 60, 70]}, lines)
+    assert not same_place({"first": [], "after": [0, 0], "second": ["door"], "box": [200, 50, 260, 70]}, lines)
+
+
+def test_words_left_on_both_sides_of_a_match_are_separate_places():
+    from rebind.reconcile.align import pieces
+
+    a = [(0, i, {}) for i in range(6)] + [(1, 0, {})]
+    assert pieces([0, 1, 4, 5, 6], [], a, []) == [([0, 1], []), ([4, 5], []), ([6], [])]
+
+
+def test_short_words_in_worn_type_go_by_the_words_of_the_book():
+    import collections
+
+    from rebind.reconcile.settle import no_word, worn
+
+    vocab = collections.Counter({"to": 900, "the": 3000, "but": 200, "houses": 12, "like": 30})
+    assert no_word("to", "tc", vocab) and no_word("the", "tho", vocab) and no_word("but", "hut", vocab)
+    assert not no_word("hut", "but", vocab)
+    judged = lambda a, b: worn({"first": [a], "second": [b], "answer": "second", "text": ""}, vocab)  # noqa: E731
+    assert judged("houses", "nouses") == "nouses"
+    assert judged("like", "lake") == ""  # i does not wear into a: the judge is believed
+
+
+def test_bold_type_is_told_from_plain(tmp_path):
+    from PIL import Image, ImageDraw
+
+    from rebind.structure.measure import Line, weigh
+
+    im = Image.new("L", (900, 900), 235)
+    d = ImageDraw.Draw(im)
+    lines = []
+    for i in range(10):
+        box = [50, 40 + 80 * i, 800, 80 + 80 * i]
+        for x in range(60, 790, 24):
+            d.rectangle([x, box[1] + 5, x + (9 if i == 4 else 5), box[3] - 5], fill=20)
+        lines.append(Line(1, f"l{i}", [], box, text="A line of words"))
+    im.save(tmp_path / "p.png")
+    weigh(tmp_path / "p.png", lines)
+    assert [ln.id for ln in lines if ln.bold] == ["l4"]
+
+
+def test_a_caption_is_found_when_the_columns_come_first():
+    from rebind.structure.label import captions
+    from rebind.structure.measure import Line
+
+    def line(ident, box, text, **more):
+        return Line(1, ident, [], box, text=text, **more)
+
+    column = [line(f"a{i}", [50, 700 + 40 * i, 450, 730 + 40 * i], "plain words running on and on") for i in range(6)]
+    under = line("c", [150, 560, 750, 590], "Cottage in Water Lane, where he was born.", indent=3.0, short=3.0)
+    captions([*column, under], [[100, 100, 800, 520]])
+    assert under.label == "caption" and all(x.label == "body" for x in column)

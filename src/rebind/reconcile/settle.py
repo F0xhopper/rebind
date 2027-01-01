@@ -19,7 +19,7 @@ from .align import align, printed_lines, union
 
 HARD_SHARE = 0.85  # readings that agree on less than this send the page to the careful reader
 AUDIT_LINES, AUDIT_RULED = 24, 12
-VERSION = 6
+VERSION = 7
 
 
 def strip(book: Book, n: int, box: list[int], pad: float = 0.45) -> Image.Image:
@@ -90,11 +90,22 @@ def is_head(d: dict, heads: list[str]) -> bool:
 
 
 def long_gap(d: dict) -> bool:
-    """Whole phrases that only one side has. Noise from a checker that lost a line is not one."""
+    """A passage that only one side has: reason enough to read the whole page again with the dearer model.
+
+    Shorter gaps are put to the judge, which costs a tenth as much. Of 73 pages read again in a worn book, 61 came out the same.
+    """
     if d["kind"] == "missing":
         words = [key(w) for w in d["second"]]
-        return sum(len(w) > 1 and known(w) for w in words) >= max(3, 0.6 * len(words))
-    return d["kind"] in ("unsupported", "garbled") and len(d["first"]) >= 8
+        return sum(len(w) > 1 and known(w) for w in words) >= max(8, 0.6 * len(words))
+    return d["kind"] in ("unsupported", "garbled") and len(d["first"]) >= 12
+
+
+def not_in_book(book: Book, aligned: dict[int, dict]) -> set[tuple[int, int]]:
+    """(page, line) of every line whose words the ebook leaves out or shows as a picture."""
+    from ..structure.label import NO_TEXT, sort_lines
+
+    pages = sort_lines(book, {n: {"n": n, "lines": r["lines"]} for n, r in aligned.items()}).pages
+    return {(n, i) for n, lines in pages.items() for i, ln in enumerate(lines) if ln.label in NO_TEXT}
 
 
 def settle(book: Book, ctx: Context) -> None:
@@ -140,6 +151,7 @@ def settle(book: Book, ctx: Context) -> None:
     for r in aligned.values():
         vocab.update(key(t["t"]) for ln in r["lines"] for t in ln["tokens"] if t.get("s") == "agreed")
 
+    unused = not_in_book(book, aligned)
     heads = [top for n in pages if (top := first_row(book.reading("second", n)))]
     jobs = []
     for n, r in aligned.items():
@@ -148,6 +160,11 @@ def settle(book: Book, ctx: Context) -> None:
             d["how"] = rule(d, vocab, old)
             if d["kind"] == "missing" and is_head(d, heads):
                 d["how"] = "head"
+            if d["how"] == "ask" and same_place(d, r["lines"]):
+                d["how"] = "moved"
+            on = {li for li, _ in d["at"]} or ({d["after"][0]} if d["after"] and d["kind"] != "missing" else set())
+            if d["how"] in ("ask", "rule") and on and all((n, li) in unused for li in on):
+                d["how"] = "unused"
             if d["how"] == "rule" and int(d["id"], 16) % 10 == 0:
                 d["audit"] = True
             if d["how"] == "ask" or d.get("audit"):
@@ -211,6 +228,8 @@ def settle(book: Book, ctx: Context) -> None:
         for d in r["diffs"]:
             if d.get("answer") == "neither" and not plausible(d):
                 d.update(answer="none", text="")
+            if deletes(d):
+                d.update(answer="first", kept=True)
             if not old and (seen := worn(d, vocab)):
                 d.update(worn=seen, answer="first", text="")
         apply(r, old)
@@ -239,15 +258,15 @@ def rule(d: dict, vocab: collections.Counter, old: bool) -> str:
     if d["kind"] == "garbled":
         return "review"
     a, b = [key(w) for w in d["first"]], [key(w) for w in d["second"]]
-    if len(a) == len(b) == 1 and a[0].isalpha() and len(a[0]) > 2:
+    if len(a) == len(b) == 1 and a[0].isalpha():
         # a real word against a string that is no word. When this was still asked, the real word was right 88 times out of 88.
         real, other = (known(x) or vocab[x] > 1 for x in (a[0], b[0]))
-        if old and real != other and len(a[0]) == len(b[0]) and a[0].replace("f", "s") == b[0].replace("f", "s"):
+        if old and len(a[0]) > 2 and real != other and a[0].replace("f", "s") == b[0].replace("f", "s"):
             d["answer"], d["text"] = ("first" if real else "second"), ""  # an f for a long s, in either reading
             d["ruled"] = d["answer"]
             return "rule"
         name = d["first"][0].strip("\"'“‘([")[:1].isupper()  # Hammer and Hanmer: a name can be right and in no word list
-        if real and not other and not name and len(a[0]) > 3 and fuzz.ratio(a[0], b[0]) >= 60:
+        if not name and no_word(a[0], b[0], vocab):
             return "rule"
     return "ask"
 
@@ -262,15 +281,61 @@ def plausible(d: dict) -> bool:
     return len(letters([said])) >= 0.6 * max(len(letters(x)) for x in (d["first"] or d["second"], min(sides, key=len)))
 
 
+ALIKE = [set(x) for x in ("ceo", "hnbu", "ilt1", "ftr", "nru", "vy", "ao", "gq")]  # letters that worn type turns into one another
+
+
+def no_word(a: str, b: str, vocab: collections.Counter) -> bool:
+    """b is a damaged likeness of the real word a. Short strings are in every word list, so there this book's own words decide."""
+    if min(len(a), len(b)) <= 3:
+        return len(a) > 1 and vocab[a] >= 20 and vocab[a] > 50 * vocab[b] and abs(len(a) - len(b)) < 2 and fuzz.ratio(a, b) >= 50
+    return (known(a) or vocab[a] > 1) and not known(b) and vocab[b] <= 1 and fuzz.ratio(a, b) >= 60
+
+
 def worn(d: dict, vocab: collections.Counter) -> str:
     """What the judge read, when it is a broken-letter likeness of a real word: 'mcors' for 'moors'. The word is kept and listed."""
     if d.get("answer") not in ("second", "neither") or len(d["first"]) != 1:
         return ""
     said = " ".join(d["second"]) if d["answer"] == "second" else d["text"]
     a, b = key(d["first"][0]), key(said.replace(" ", ""))
-    if len(a) < 3 or not a.isalpha() or not b or a == b or not (known(a) or vocab[a] > 1) or known(b) or vocab[b] > 1:
+    if not a.isalpha() or not b or a == b:
         return ""
-    return said if fuzz.ratio(a, b) >= 60 else ""
+    # two words, both real, where the one this book never uses differs only by letters that wear into one another: houses, nouses
+    faint = (
+        len(a) == len(b)
+        and vocab[a] >= 3
+        and not vocab[b]
+        and all(x == y or any({x, y} <= group for group in ALIKE) for x, y in zip(a, b, strict=True))
+    )
+    return said if faint or no_word(a, b, vocab) else ""
+
+
+def same_place(d: dict, lines: list[dict]) -> bool:
+    """Words only the checker lists, that the first reading has as well: the checker put the line in another order."""
+    said = letters(d["second"])
+    if d["first"] or not said:
+        return False
+    if d["box"]:
+        x0, y0, x1, y1 = d["box"]
+        inside = [
+            t["t"]
+            for ln in lines
+            for t in ln["tokens"]
+            if (b := t.get("box")) and "t" in t and x0 - 4 <= (b[0] + b[2]) / 2 <= x1 + 4 and y0 <= (b[1] + b[3]) / 2 <= y1
+        ]
+        if inside and fuzz.ratio(said, letters(inside)) >= 80:
+            return True
+    unplaced = [letters([t["t"] for t in ln["tokens"] if "t" in t and t.get("s") != "agreed"]) for ln in lines]
+    if len(said) >= 4 and any(said in x for x in unplaced):
+        return True
+    li = d["after"][0] if d["after"] else -1
+    near = {key(t["t"]) for ln in lines[max(0, li - 2) : li + 3] for t in ln["tokens"] if "t" in t and t.get("s") != "agreed"}
+    telling = [key(w) for w in d["second"] if len(key(w)) > 3]
+    return li >= 0 and bool(telling) and all(w in near for w in telling)
+
+
+def deletes(d: dict) -> bool:
+    """Whether the answer would take printed words out. The judge may change a word, never remove one: a person decides that."""
+    return bool(d["first"]) and d.get("answer") == "second" and len(letters(d["second"])) < 0.6 * len(letters(d["first"]))
 
 
 def same_edges(old_word: str, new_word: str) -> str:
@@ -287,7 +352,7 @@ def apply(r: dict, old: bool) -> None:
         tokens = [r["lines"][li]["tokens"][ti] for li, ti in d["at"]]
         how, answer = d["how"], d.get("answer")
         for t in tokens:
-            t["s"] = how if how in ("format", "marker", "rule") else "single"
+            t["s"] = how if how in ("format", "marker", "rule", "unused") else "single"
             t["d"] = d["id"]
         if answer in ("second", "neither"):
             new = [w for w in (d["second"] if answer == "second" else [x["t"] for x in parse_line(d["text"]) if "t" in x]) if w]

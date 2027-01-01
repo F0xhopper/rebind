@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import collections
+import concurrent.futures as cf
 import re
+import threading
 from collections.abc import Iterable
+from dataclasses import dataclass
 
 from rapidfuzz import fuzz
 
@@ -14,9 +17,9 @@ from ..engines import claude
 from ..read import NOT_READ, in_scope, is_old, offline
 from ..text import EDGE, is_number, key, letters, roman_value
 from . import pictures
-from .measure import Line, book_shape, fill, find_gutter, load, set_columns
+from .measure import Line, book_shape, fill, find_gutter, load, set_columns, weigh
 
-VERSION = 5
+VERSION = 6
 MODEL_LABELS = [
     "body",
     "chapter_heading",
@@ -36,6 +39,18 @@ MODEL_LABELS = [
     "catchword",
     "footnote",
 ]
+# lines whose words are not in the ebook as text: left out, shown as a picture, or made anew
+NO_TEXT = {
+    "running_head",
+    "page_number",
+    "signature_mark",
+    "catchword",
+    "table",
+    "contents",
+    "illustrations_list",
+    "title",
+    "imprint",
+}
 REMOVED = {"running_head", "page_number", "signature_mark", "catchword", "ornament", "printer_line"}
 HEADING = re.compile(
     r"^(chapter|book|part|section|lecture|letter|canto|act|scene|sermon|essay|appendix|volume)\b\.?\s*"
@@ -45,9 +60,21 @@ HEADING = re.compile(
 GROUP = 130
 
 
-def label(book: Book, ctx: Context) -> None:
+@dataclass
+class Sorted:
+    """Every line with what the rules alone say it is. Lines they leave open are still called 'body'."""
+
+    scope: dict[int, dict]
+    pages: dict[int, list[Line]]
+    running: list[int]
+    gutters: dict[int, float | None]
+    drawn: dict[int, list[list[int]]]
+    printed: dict[int, str]
+
+
+def sort_lines(book: Book, texts: dict[int, dict]) -> Sorted:
+    """The free part of labelling. Settling uses it too, so as not to pay for words that are left out of the book."""
     scope = {p["n"]: p for p in in_scope(book) if p["kind"] not in NOT_READ}
-    texts = {n: book.read_json("text", f"{n:04d}.json") for n in scope}
     pages = {n: load(t) for n, t in texts.items()}
     running = [n for n, p in scope.items() if p["kind"] == "text"]
     gutters = {n: find_gutter(best_boxes(book, n), scope[n]["width"]) for n in running}
@@ -55,6 +82,7 @@ def label(book: Book, ctx: Context) -> None:
         gutters = dict.fromkeys(running)
     for n in running:
         set_columns(pages[n], gutters[n])
+        weigh(book.image(n), pages[n])
     drawn = {n: pictures.find(book.image(n), pages[n], shape_step(pages[n]), gutters[n]) for n in running}
     shape = book_shape({n: pages[n] for n in running} or pages)
     for n, lines in pages.items():
@@ -75,6 +103,13 @@ def label(book: Book, ctx: Context) -> None:
     printed = printed_numbers(pages, [p["n"] for p in in_scope(book)])
     for n in running:
         captions(pages[n], drawn[n])
+    return Sorted(scope, pages, running, gutters, drawn, printed)
+
+
+def label(book: Book, ctx: Context) -> None:
+    texts = {p["n"]: book.read_json("text", f"{p['n']:04d}.json") for p in in_scope(book) if p["kind"] not in NOT_READ}
+    s = sort_lines(book, texts)
+    scope, pages, running, gutters, drawn, printed = s.scope, s.pages, s.running, s.gutters, s.drawn, s.printed
     asked = open_lines({n: pages[n] for n in running}) + [
         ln for n in scope if scope[n]["kind"] in ("dedication", "epigraph") for ln in pages[n] if ln.label == "body"
     ]
@@ -353,7 +388,14 @@ def open_lines(pages: dict[int, list[Line]]) -> list[Line]:
             named = HEADING.match(ln.text)
             odd = bool(named and named.group(2) and len(ln.text) < 90 and (i == 0 or ln.gap > 1.3))
             odd = odd or (i == 0 and len(live) > 1 and live[1].gap > 1.4 and ln.at > 0.12 and len(ln.text) < 90)
-            odd = odd or (ln.caps and len(ln.text) > 3) or ln.centred or HEADING.match(ln.text) is not None and ln.short > 3
+            odd = (
+                odd
+                or ln.bold
+                or (ln.caps and len(ln.text) > 3)
+                or ln.centred
+                or HEADING.match(ln.text) is not None
+                and ln.short > 3
+            )
             odd = odd or (not ln.guessed and ln.size > 1.2) or (ln.size < 0.9 and len(ln.text) > 20)
             odd = odd or (ln.gap > 1.7 and ln.short > 5) or (i == 0 and ln.at > 0.2 and (ln.short > 3 or ln.indent > 3))
             odd = odd or ln.indent > 3.5 or not any(c.isalnum() for c in ln.text)
@@ -380,13 +422,13 @@ def captions(lines: list[Line], drawn: list[list[int]]) -> None:
     step = shape_step(lines)
     for box in drawn:
         bottom, taken = box[3], 0
-        for ln in lines:
+        for ln in sorted(lines, key=lambda x: x.box[1]):  # down the page: in two columns the caption comes last in reading order
             under = ln.label == "body" and not ln.guessed and ln.box[0] < box[2] and ln.box[2] > box[0]
             if not under or not -0.5 * step < ln.box[1] - bottom:
                 continue
             near = ln.box[1] - bottom < (4 if not taken else 0.9) * step
             inside = ln.box[0] > box[0] - 2 * step and ln.box[2] < box[2] + 2 * step
-            if not near or not inside or taken >= 5 or not (ln.centred or ln.short > 4 or ln.caps):
+            if not near or not inside or taken >= 5 or not (ln.centred or ln.short > 4 or ln.caps or ln.bold):
                 break
             ln.label, ln.why = "caption", "right under a picture"
             bottom, taken = ln.box[3], taken + 1
@@ -415,7 +457,7 @@ def guess_after(ln: Line, above: Line | None) -> str:
     headed = (
         above is not None and above.label in ("chapter_heading", "section_heading", "heading_continued") and above.col == ln.col
     )
-    apart = ln.centred or ln.caps
+    apart = ln.centred or ln.caps or ln.bold
     if not any(c.isalnum() for c in ln.text):
         return "ornament"
     if BARE.fullmatch(ln.text.strip()) and (apart or ln.short > 2):
@@ -431,7 +473,14 @@ def guess_after(ln: Line, above: Line | None) -> str:
         and ln.gap < 4
     ):
         return "heading_continued"  # the title under a bare chapter number
-    if headed and above and apart and ln.gap < 3.2 and len(ln.text) < 90 and (ln.caps == above.caps or HEADING.match(above.text)):
+    if (
+        headed
+        and above
+        and apart
+        and ln.gap < 3.2
+        and len(ln.text) < 90
+        and (ln.caps == above.caps or ln.bold or HEADING.match(above.text))
+    ):
         return "heading_continued"
     if apart and ln.gap > 1.25 and len(ln.text) < 80 and not re.search(r"[,;]$", ln.text) and len(key(ln.text)) > 3:
         return "section_heading"
@@ -486,7 +535,8 @@ def ask_model(
         if len(groups[-1]) + len(here) > GROUP and groups[-1]:
             groups.append([])
         groups[-1] += here
-    for g, group in enumerate(x for x in groups if x):
+    batches: list[tuple[str, str, dict[str, Line]]] = []
+    for group in (x for x in groups if x):
         rows, ids, by_page = [], {}, collections.defaultdict(list)
         for ln in group:
             by_page[ln.page].append(ln)
@@ -505,6 +555,7 @@ def ask_model(
                         f
                         for f, on in (
                             ("capitals", ln.caps),
+                            ("bold", ln.bold),
                             ("centred", ln.centred),
                             ("first on page", j == 0),
                             ("italic", bool(ln.tokens) and all(t.get("i") for t in ln.tokens if "t" in t)),
@@ -518,25 +569,32 @@ def ask_model(
                 else:
                     rows.append(f"- | p{n} | {ln.text[:60]}")
         prompt = PROMPT.format(lines="\n".join(rows), **about)
-        k = digest(VERSION, prompt, claude.SONNET)
-        saved = book.read_json("decisions", "labels.json", default={})
-        if ctx.free and k not in saved:  # what was said before about the same lines still holds
-            before = {ident: lab for old in saved.values() for ident, lab in old.items()}
-            guess_all(pages, [ln for ident, ln in ids.items() if ident not in before])
-            ids = {ident: ln for ident, ln in ids.items() if ident in before}
-            got = before
-        elif k not in saved:
-            got = claude.label(ctx, prompt, list(ids), MODEL_LABELS)
-            if not got:
-                got = claude.label(ctx, prompt, list(ids), MODEL_LABELS)
-            if got:
+        batches.append((digest(VERSION, prompt, claude.SONNET), prompt, ids))
+
+    saved = book.read_json("decisions", "labels.json", default={})
+    lock = threading.Lock()
+
+    def fetch(batch: tuple[str, str, dict[str, Line]]) -> None:
+        k, prompt, ids = batch
+        ctx.check_cancelled()
+        got = claude.label(ctx, prompt, list(ids), MODEL_LABELS) or claude.label(ctx, prompt, list(ids), MODEL_LABELS)
+        if got:
+            with lock:
                 saved[k] = got
                 book.write_json(saved, "decisions", "labels.json")
-        else:
-            got = saved[k]
+
+    if not ctx.free:
+        with cf.ThreadPoolExecutor(4) as pool:
+            for i, _ in enumerate(pool.map(fetch, [b for b in batches if b[0] not in saved])):
+                ctx.progress("label", i + 1, len(batches))
+    for k, _, ids in batches:
+        got = saved.get(k, {})
+        if ctx.free and not got:  # what was said before about the same lines still holds
+            got = {ident: lab for old in saved.values() for ident, lab in old.items()}
+            guess_all(pages, [ln for ident, ln in ids.items() if ident not in got])
+            ids = {ident: ln for ident, ln in ids.items() if ident in got}
         for ident, ln in ids.items():
             check_label(ln, got.get(ident, "unknown"))
-        ctx.progress("label", g + 1, len(groups))
 
 
 def check_label(ln: Line, said: str) -> None:
