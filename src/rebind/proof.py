@@ -24,6 +24,7 @@ from .corrections import Correction
 from .engines import claude
 from .errors import CapReached, ProviderCredit, ProviderDown
 from .read import is_old, offline
+from .structure.label import CARRIED
 from .structure.measure import Line
 from .text import is_number, letters
 
@@ -115,7 +116,13 @@ def page_texts(result: dict[str, Any]) -> dict[int, str]:
                 before, after = "(from the page before) " if i else "", " (goes on)" if i < len(parts) - 1 else ""
                 into[n].append((kind, before + words + after))
 
-    names = {"p": "paragraph", "entry": "list entry", "margin": "margin note", "ending": "closing line"}
+    names = {
+        "p": "paragraph",
+        "entry": "list entry",
+        "margin": "margin note",
+        "ending": "closing line",
+        "summary": "summary under the title",
+    }
     for s in result["sections"]:
         for b in s["blocks"]:
             kind = b["type"]
@@ -261,6 +268,21 @@ def lines_of(lines: list[Line], words: str) -> list[Line]:
     ]
 
 
+def real_note(mine: list[Line], live: list[Line]) -> bool:
+    """Whether these lines belong to a note the page bears out: one that runs on from the page before, or one that starts with a
+    raised mark that the text above has too."""
+    above = {t["ref"] for ln in live if ln.label != "footnote" for t in ln.tokens if "ref" in t}
+    for ln in mine:
+        if ln.why == CARRIED:
+            return True
+        start = next(
+            (x for x in reversed(live[: live.index(ln) + 1]) if x.label == "footnote" and x.tokens and "ref" in x.tokens[0]), None
+        )
+        if start and start.tokens[0]["ref"] in above:
+            return True
+    return False
+
+
 def layout(f: dict, n: int, text: str, lines: list[Line]) -> list[Correction]:
     """The corrections that mend a fault of layout, or none if the printed lines do not bear it out."""
     live = [ln for ln in lines if ln.label not in ("running_head", "page_number", "signature_mark", "catchword")]
@@ -287,7 +309,11 @@ def layout(f: dict, n: int, text: str, lines: list[Line]) -> list[Correction]:
         capital = sum(bool(re.match(r"[\W_]*[A-Z]", ln.text)) for ln in mine)
         return [fix(ln, "label", "verse") for ln in mine] if len(mine) > 1 and capital >= 0.7 * len(mine) else []
     if f["kind"] == "heading_lost":
-        mine = [ln for ln in lines_of(live, f["ebook"]) if ln.label in ("body", "quote", "entry", "verse") and ln.short > 0.5]
+        said = lines_of(live, f["ebook"])
+        mine = [ln for ln in said if ln.label in ("body", "quote", "entry", "verse") and ln.short > 0.5]
+        if first := begins(mine, f["ebook"]):  # and the lines that follow it, not the same word elsewhere on the page
+            at = live.index(first)
+            mine = [ln for k, ln in enumerate(live[at : at + 3], at) if ln in mine and all(x in mine for x in live[at:k])]
         if not mine or len(mine) > 3 or sum(len(flat(ln.text)) for ln in mine) < 0.9 * len(flat(f["ebook"])):
             return []
         return [
@@ -305,6 +331,9 @@ def layout(f: dict, n: int, text: str, lines: list[Line]) -> list[Correction]:
         return out
     if f["kind"] == "note_false" and kind.startswith("note"):
         mine = [ln for ln in lines_of(live, words) if ln.label == "footnote" and not (ln.tokens and "ref" in ln.tokens[0])]
+        if real_note(mine, live):
+            f["refuted"] = True
+            return []
         return [fix(ln, "label", "body") for ln in mine]
     return []
 

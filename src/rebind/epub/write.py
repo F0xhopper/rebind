@@ -221,10 +221,10 @@ class Writer:
                 out.append(
                     f"<blockquote{' class=' + chr(34) + 'epigraph' + chr(34) if kind == 'epigraph' else ''}><p>{self.tokens(b['tokens'], where)}</p></blockquote>"
                 )
-            elif kind in ("attribution", "caption", "margin", "entry", "ending"):
+            elif kind in ("attribution", "caption", "margin", "entry", "ending", "summary"):
                 out.append(f'<p class="{kind}">{self.tokens(b["tokens"], where)}</p>')
             else:
-                after = k == 0 or s["blocks"][k - 1]["type"] in ("heading", "verse", "quote")
+                after = k == 0 or s["blocks"][k - 1]["type"] in ("heading", "summary", "verse", "quote")
                 body = self.tokens(b["tokens"], where)
                 if body:
                     out.append(f'<p class="first">{body}</p>' if after else f"<p>{body}</p>")

@@ -111,7 +111,7 @@ def not_in_book(book: Book, aligned: dict[int, dict]) -> set[tuple[int, int]]:
 
 def settle(book: Book, ctx: Context) -> None:
     pages = [p["n"] for p in in_scope(book) if p["kind"] not in NOT_READ]
-    kinds = {p["n"]: p["kind"] for p in book.pages}
+    kinds = {p["n"]: p["kind"] for p in in_scope(book)}
     old, off = is_old(book), offline(book)
     aligned: dict[int, dict] = {}
 

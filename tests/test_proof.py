@@ -92,3 +92,11 @@ def test_a_mend_the_second_look_objects_to_is_taken_back(scans, work, engines):
     assert "with a staff." in text and r["last_check"]["mended"] == []
     run(book, Context(book, 5.0))
     assert proof.mends(book) == []
+
+
+def test_a_lost_heading_is_not_mended_with_a_word_from_elsewhere():
+    text = "[1: verse] The Name of Names\nA sweeter sound than Thy blest\nName,"
+    lines = [row(1, "The Name of Names", "verse", short=4.0), row(2, "A sweeter sound than Thy blest", "verse")]
+    lines.append(row(3, "Name,", "verse", short=9.0))
+    got = proof.layout(fault("heading_lost", "The Name of Names", block=1), 1, text, lines)
+    assert [c.was for c in got] == ["The Name of Names"]

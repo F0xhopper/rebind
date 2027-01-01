@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from ..text import is_number
+
 LIGATURES = str.maketrans({"ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "ﬅ": "st", "ﬆ": "st", "ƈ": "c"})
 ELISIONS = {
     "tis",
@@ -77,6 +79,32 @@ def typeset(tokens: list[dict], long_s: str = "modern") -> list[dict]:
             else:
                 w = t["t"] = "’" + w[1:]
         closes += bool(re.search(r"[\w.,;:!?…]’[”.,;:!?)—]*$", w)) and not re.search(r"s’$|th’$|o’$", w)
+    return upright_brackets(out)
+
+
+def upright_brackets(tokens: list[dict]) -> list[dict]:
+    """A bracket that opens in italics and closes in upright type, or the other way about, is upright at both ends."""
+    words = [i for i, t in enumerate(tokens) if "t" in t]
+    lone: set[int] = set()
+    opened: list[int] = []
+    for i in words:
+        w = tokens[i]["t"]
+        if w.startswith("(") and ")" not in w:
+            opened.append(i)
+        elif ")" in w and "(" not in w and opened:
+            j = opened.pop()
+            if bool(tokens[i].get("i")) != bool(tokens[j].get("i")):
+                lone.add(j if tokens[j].get("i") else i)
+    out: list[dict] = []
+    for i, t in enumerate(tokens):
+        w = t.get("t", "")
+        if i in lone and w.startswith("(") and len(w) > 1:
+            out += [{**t, "t": "(", "i": False}, {**t, "t": w[1:], "sp": False}]
+        elif i in lone and w.find(")") > 0:
+            at = w.find(")")
+            out += [{**t, "t": w[:at]}, {**t, "t": w[at:], "i": False, "sp": False}]
+        else:
+            out.append(t)
     return out
 
 
@@ -132,8 +160,9 @@ SMALL = {
 
 def title_case(text: str, vocab: dict[str, dict[str, int]] | None = None) -> str:
     """Capitals set for show, put back to ordinary title case. Roman numerals and initials stay."""
-    words = text.split()
-    out = []
+    words = re.sub(r"—(?=\S)", "—\0 ", text).split(" ")  # a word after a dash is a word of its own
+    words = [w for w in words if w]
+    out: list[str] = []
     for i, w in enumerate(words):
         bare = re.sub(r"[^\w]", "", w)
         if (
@@ -141,13 +170,19 @@ def title_case(text: str, vocab: dict[str, dict[str, int]] | None = None) -> str
             or re.fullmatch(r"(?=[IVXLCM])M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})", bare)
             and len(bare) > 1
             or re.fullmatch(r"(\w\.)+", w)
+            or re.fullmatch(r"\d+[A-Z]", bare)
         ):
             out.append(w)
             continue
         low = w.lower()
-        first = i == 0 or i == len(words) - 1 or out[-1].endswith((":", "—", ".", "“"))
+        first = (
+            i == 0
+            or i == len(words) - 1
+            or out[-1].endswith((":", "—", "—\0", ".", "“"))
+            or all(is_number(x.strip(" .:")) for x in out)
+        )
         out.append(low if low.strip(".,;:") in SMALL and not first else "-".join(capital(p) for p in low.split("-")))
-    return " ".join(out)
+    return " ".join(out).replace("—\0 ", "—")
 
 
 def capital(w: str) -> str:

@@ -13,13 +13,14 @@ from .. import corrections
 from ..book import Book
 from ..read import in_scope
 from ..text import EDGE, is_name, is_number, key, known, letters
-from .label import SIGNATURE, UNCHECKED, jumps, starts_note
+from .label import CARRIED, SIGNATURE, UNCHECKED, jumps, starts_note
 from .measure import Line, load
 from .passages import BARE, CARRIES_ON, HEADING, REMOVED, TURN
 from .pictures import in_rows
 from .typography import capital, clean, title_case, typeset
 
 ITEM = re.compile(r"^(?:(?:[„〃]|,,)\s?\S|\d{4}(?:\s*\(about\))?\.?\s?[—–-]|\(?\d{1,3}[.)]\s?[—–-]?\s*[A-Z(“\"])")
+POINT = re.compile(r"\((?:\d{1,2}|[a-z]{1,4})\)$")
 TERMINAL = re.compile(r"[.!?:][\"'”’)\]]*$")
 HEADS = {"chapter_heading": 1, "section_heading": 2, "sub_heading": 3}
 APART = {"quote", "verse", "epigraph", "attribution", "ending", "caption", "table", "margin", "entry"}
@@ -138,6 +139,55 @@ def free_signs(lines: list[Line]) -> None:
             signs.discard(sign)
 
 
+def marked(ln: Line, lines: list[Line]) -> bool:
+    """A line of a note that opens with a plain number which stands as a raised mark in the text above."""
+    mark = ln.tokens[0].get("t", "") if len(ln.tokens) > 1 else ""
+    return mark.isdigit() and any(t.get("ref") == mark for x in lines if x.label != "footnote" for t in x.tokens)
+
+
+def notes_within(lines: list[Line]) -> None:
+    """Short notes may share a line: a raised mark after a finished sentence, with the same mark in the text above."""
+    above = {t["ref"] for x in lines if x.label != "footnote" for t in x.tokens if "ref" in t}
+    first = {x.tokens[0].get("ref") for x in lines if x.label == "footnote" and x.tokens}
+    for ln in [x for x in lines if x.label == "footnote"]:
+        for i in range(len(ln.tokens) - 2, 0, -1):
+            mark = ln.tokens[i].get("ref")
+            if mark in above and mark not in first and TERMINAL.search(ln.tokens[i - 1].get("t", "")):
+                rest = ln.tokens[i:]
+                new = replace(ln, id=f"{ln.id}n{i}", tokens=rest, text=" ".join(t["t"] for t in rest if "t" in t))
+                lines.insert(lines.index(ln) + 1, new)
+                ln.tokens = ln.tokens[:i]
+                first.add(mark)
+
+
+def stanza_numbers(lines: list[Line]) -> None:
+    """A raised number that opens a line of verse, with no such note on the page, is the number of the stanza."""
+    feet = {x.tokens[0].get("ref") for x in lines if x.label == "footnote" and x.tokens}
+    for ln in lines:
+        if ln.label == "verse" and len(ln.tokens) > 1 and (mark := ln.tokens[0].get("ref", "")).isdigit() and mark not in feet:
+            ln.tokens[0] = {"t": mark, "i": False}
+
+
+def summaries(lines: list[Line]) -> None:
+    """The line or two of italics between a chapter's title and its first words, saying what is in it."""
+    live = [ln for ln in lines if ln.label not in REMOVED]
+    slanted = lambda ln: sum(bool(t.get("i")) for t in ln.tokens if "t" in t) >= 0.8 * max(1, len(ln.text.split()))  # noqa: E731
+    for i, head in enumerate(live):
+        if head.label != "chapter_heading":
+            continue
+        j = i + 1
+        while j < len(live) and live[j].label in ("heading_continued", "chapter_heading") and not slanted(live[j]):
+            j += 1
+        k = j
+        while k < len(live) and live[k].label not in ("footnote", "verse", "epigraph") and slanted(live[k]):
+            k += 1
+        title = " ".join(ln.text for ln in live[i:j])
+        named = not BARE.fullmatch(title) and not is_number(title.strip(" ."))
+        if named and 0 < k - j <= 6 and k < len(live) and live[k].label == "body":
+            for ln in live[j:k]:
+                ln.label, ln.why = "summary", "italics under the title of a chapter"
+
+
 class Assembler:
     def __init__(self, book: Book):
         self.book = book
@@ -179,6 +229,9 @@ class Assembler:
         self.words_and_labels()
         for lines in self.pages.values():
             free_signs(lines)
+            notes_within(lines)
+            stanza_numbers(lines)
+            summaries(lines)
         # how far this book sets the first line of a paragraph in: the commonest indent, and a line counts from 0.62 of it
         seen = collections.Counter(
             round(ln.indent, 1) for lines in self.pages.values() for ln in lines if ln.label == "body" and 0.4 <= ln.indent <= 3
@@ -270,9 +323,16 @@ class Assembler:
                             t["i"] = c.now == "yes"
             elif c.action == "label":
                 for ln in lines:
+                    if ln.why == CARRIED and c.note.startswith("the last check"):
+                        continue  # the end of a long note has no mark of its own, and is still a note
                     if corrections.overlap(ln.box, place) > 0.5:
                         ln.label = "running_head" if c.now == "remove" else c.now
                         ln.why = "the last check" if c.note.startswith("the last check") else "a person"
+                seen = False
+                for ln in (x for x in lines if x.label not in REMOVED):  # nothing but notes comes after a note
+                    if seen and ln.label == "body" and ln.why == "the last check" and ln.size < 0.93:
+                        ln.label = "footnote"
+                    seen = seen or ln.label == "footnote"
             elif c.action == "metadata" and c.was in self.details:
                 self.details[c.was] = c.now
 
@@ -527,10 +587,11 @@ class Assembler:
                 )
                 tokens = [{**t, "p": n} for t in ln.tokens]
                 if ln.label == "footnote":
-                    fresh = starts_note(ln) and (notes is None or self.next_note(ln, notes, lines))
+                    fresh = (starts_note(ln) or marked(ln, lines)) and (notes is None or self.next_note(ln, notes, lines))
                     if fresh or notes is None:
                         mark_text = (ln.tokens[0].get("ref") or ln.tokens[0].get("t", "").strip(".()")) if fresh else ""
                         notes = {"mark": mark_text, "page": n, "box": ln.box, "tokens": tokens[1:] if fresh else tokens}
+                        notes["raised"] = "ref" in ln.tokens[0]
                         self.sections[-1]["raw_notes"].append(notes)
                     else:
                         if self.breaks(ln, above, notes, n):
@@ -625,8 +686,14 @@ class Assembler:
         """A figure that opens a line of a note is a new note only if it follows on, or the text above has that mark:
         '335 b 8' may be part of a reference."""
         mark = ln.tokens[0].get("t", "").strip(".()")
+        raised = notes.get("raised") or any(x.label == "footnote" and x.tokens and "ref" in x.tokens[0] for x in lines)
+        if raised and POINT.match(ln.tokens[0].get("t", "")):
+            return False  # (1), (2): the points of a note, where the notes themselves have raised marks
         if "ref" in ln.tokens[0] or not mark.isdigit():
             return True
+        before = lines[: lines.index(ln)] if ln in lines else []
+        if any(x.label == "footnote" and x.tokens and mark in (x.tokens[0].get("ref"), x.tokens[0].get("t")) for x in before):
+            return False  # the page has its note 2 already, and this is '2 vols.'
         if any(t.get("ref") == mark for x in lines if x.label != "footnote" for t in x.tokens):
             return True
         return notes["page"] == ln.page and notes["mark"].isdigit() and int(mark) == int(notes["mark"]) + 1
@@ -639,6 +706,12 @@ class Assembler:
         last = next((t["t"] for t in reversed(note["tokens"]) if "t" in t), "")
         if last.endswith("-"):
             return False
+        if POINT.match(ln.tokens[0].get("t", "")) and ln.indent > 0.5:
+            return True
+        if POINT.match(above.tokens[0].get("t", "")) and ln.indent > above.indent + 1:  # a point that runs over its line
+            return False
+        if 0.6 < ln.indent <= 1 and TERMINAL.search(last):
+            return True
         verse = above.page == ln.page and above.indent > 1 and not starts_note(above) and above.short > 1
         return 1 < ln.indent < 8 or verse
 
@@ -655,13 +728,18 @@ class Assembler:
         if self.fix("join", ln, top):
             return False
         if label == "verse":
-            return not top and ln.gap > 1.45
-        if label in ("epigraph", "attribution", "ending", "caption"):
+            beside = before.page == ln.page and before.col == ln.col and jumps(before, ln)  # back up, to the verse alongside
+            ends = bool(re.search(r"[.!?:;][\"'”’)\]]*$", before.text))
+            return not top and (ln.gap > (1.45 if ends else 2) or beside)
+        if label in ("epigraph", "summary", "attribution", "ending", "caption"):
             return False
         last = next((t["t"] for t in reversed(para["tokens"]) if "t" in t), "")
         if last.endswith("-") and not last.endswith("--") and not last.endswith("—"):
             return False
         ended = bool(TERMINAL.search(last))
+        narrow = before.page == ln.page and before.short > 4 and abs(before.short - ln.short) < 1 and not jumps(before, ln)
+        if not ended and narrow or last.endswith(":") and ln.text[:1].islower():
+            return False  # a narrow column beside another, and not the short last line of a paragraph
         blocks = self.sections[-1]["blocks"]
         under_head = len(blocks) > 1 and blocks[-1] is para and blocks[-2]["type"] == "heading"
         if label == "body" and under_head and before.short < 0.6 and before.indent < 1 and 1.8 < ln.indent < 6:
@@ -762,6 +840,7 @@ class Assembler:
             self.sections.pop()
         long_s = self.book.settings["long_s"]
         # a note's tail on the next page may have landed in the next section; numbers are per section
+        self.notes_by_marks()
         for s in self.sections:
             self.match_notes(s)
             first = True
@@ -827,7 +906,9 @@ class Assembler:
         text = " ".join(raw).strip()
         m = HEADING.match(text) if b["level"] == 1 else None
         number, name = "", text
-        if m and m.group(2):
+        if m and m.group(2) and (again := re.match(r"\W*\(continued\)", text[m.end() :], re.I)):
+            number, name = text[: m.end() + again.end()], text[m.end() + again.end() :].strip(" .:—-")
+        elif m and m.group(2):
             number, name = text[: m.end()].strip(" .:—-"), text[m.end() :].strip(" .:—-")
         elif len(raw) > 1 and is_number(raw[0].strip(" .")):
             number, name = raw[0].strip(" ."), " ".join(raw[1:])
@@ -843,6 +924,26 @@ class Assembler:
             s["title"] = b["text"]
         elif b["level"] == 1 and s.pop("named_later", False):
             s["title"] = f"{s['title']}: {b['text']}"
+
+    def notes_by_marks(self) -> None:
+        """Where a chapter begins halfway down a page, the notes at the foot belong to both: each goes where its mark is."""
+        marks = [
+            {
+                (t.get("p"), t["ref"])
+                for b in s["blocks"]
+                for ts in [*b.get("lines", []), b.get("tokens", [])]
+                for t in (ts["tokens"] if isinstance(ts, dict) else ts)
+                if "ref" in t
+            }
+            for s in self.sections
+        ]
+        for k, s in enumerate(self.sections):
+            for x in list(s["raw_notes"]):
+                at = (x["page"], x["mark"])
+                home = next((i for i in range(k - 1, -1, -1) if at in marks[i]), None)
+                if at not in marks[k] and home is not None:
+                    s["raw_notes"].remove(x)
+                    self.sections[home]["raw_notes"].append(x)
 
     def match_notes(self, s: dict) -> None:
         """Pair each mark in the text with a note of the same page, in order."""

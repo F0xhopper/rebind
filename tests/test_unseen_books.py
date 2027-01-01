@@ -1,0 +1,137 @@
+"""Faults first met in three books that Rebind had never seen: hymns in two languages, long notes, and chapters with a summary."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from rebind.structure.measure import Line
+from test_notes_and_titles import assembler, row
+
+LATIN = ["Luna prima lucet,", "Nocte sub serena,", "Stella parva ducet", "Navem per arenam."]
+
+
+def lines_of(*texts: tuple[str, str], **more: Any) -> list[Line]:
+    return [row(i + 1, text, 0.3 + i / 50, 0.85, ref=ref, **more) for i, (ref, text) in enumerate(texts)]
+
+
+def test_the_number_of_a_stanza_is_not_a_footnote():
+    from rebind.structure.assemble import stanza_numbers
+    from rebind.structure.label import footnotes
+
+    page = lines_of(*[("2" if k == 4 else "", t) for k, t in enumerate(LATIN + LATIN)], short=10.0)
+    footnotes({1: page})
+    assert {ln.label for ln in page} == {"body"}
+    for ln in page:
+        ln.label = "verse"
+    stanza_numbers(page)
+    assert page[4].tokens[0] == {"t": "2", "i": False}
+    page = lines_of(*[("2" if k in (2, 4) else "", t) for k, t in enumerate(LATIN + LATIN)], short=10.0)
+    page[2].tokens = [*page[2].tokens[1:], page[2].tokens[0]]  # the mark is in the text above: a note in verse
+    footnotes({1: page})
+    assert page[4].label == "footnote"
+
+
+def test_a_numbered_paragraph_is_not_a_note_where_notes_have_raised_marks():
+    from rebind.structure.label import footnotes
+
+    page = lines_of(
+        *[("", "and the words of the text go on")] * 4,
+        ("", "25. Nor is it so with the birds,"),
+        ("", "as was said above, or the fish."),
+    )
+    page += [row(8, "See the first book of this work.", 0.9, 0.7, ref="1")]
+    page[5].tokens.append({"ref": "1"})
+    footnotes({1: page})
+    assert [ln.label for ln in page] == ["body"] * 6 + ["footnote"]
+
+
+def test_points_within_a_note_are_not_notes():
+    a = assembler()
+    first = row(1, "These are the kinds:", 0.8, 0.7, ref="3", label="footnote")
+    point = row(2, "(1) Those that swim.", 0.82, 0.7, label="footnote", indent=0.8)
+    a.pages = {1: [first, point]}
+    notes = {"mark": "3", "page": 1, "raised": True, "tokens": [{"t": "kinds:"}]}
+    assert not a.next_note(point, notes, [first, point])
+    assert a.breaks(point, first, notes, 1)
+
+
+def test_a_note_goes_with_the_chapter_that_has_its_mark():
+    a = assembler()
+    para = lambda ref: {"type": "p", "tokens": [{"t": "word", "p": 5}, {"ref": ref, "p": 5}]}  # noqa: E731
+    notes = [{"mark": m, "page": 5, "box": None, "tokens": []} for m in "12"]
+    a.sections = [{"blocks": [para("1")], "raw_notes": []}, {"blocks": [para("2")], "raw_notes": notes}]
+    a.notes_by_marks()
+    assert [[x["mark"] for x in s["raw_notes"]] for s in a.sections] == [["1"], ["2"]]
+
+
+def test_a_second_note_on_the_same_line():
+    from rebind.structure.assemble import notes_within
+
+    text = row(1, "One thing and another.", 0.3)
+    text.tokens += [{"ref": "1"}, {"ref": "2"}]
+    note = row(2, "See above.", 0.9, 0.7, ref="1", label="footnote")
+    note.tokens += [{"ref": "2"}, {"t": "See"}, {"t": "below."}]
+    lines = [text, note]
+    notes_within(lines)
+    assert [ln.tokens[0].get("ref") for ln in lines[1:]] == ["1", "2"]
+
+
+def test_the_summary_under_a_title_stands_by_itself():
+    from rebind.structure.assemble import summaries
+
+    def page(*title: str) -> list[Line]:
+        out = [row(1, title[0], 0.1, label="chapter_heading")]
+        out += [row(2 + i, t, 0.12, label="heading_continued") for i, t in enumerate(title[1:])]
+        under = row(8, "How the day should begin", 0.2)
+        for t in under.tokens:
+            t["i"] = True
+        return [*out, under, row(9, "As soon as it is light,", 0.3)]
+
+    lines = page("CHAP. IV", "THE MORNING")
+    summaries(lines)
+    assert [ln.label for ln in lines] == ["chapter_heading", "heading_continued", "summary", "body"]
+    lines = page("CHAPTER V")  # the italics are the title itself
+    summaries(lines)
+    assert "summary" not in {ln.label for ln in lines}
+
+
+def test_what_stands_above_a_heading_is_read_before_it():
+    from rebind.structure.label import above_heads
+
+    left, head, under = row(1, "Luna prima", 0.1), row(5, "36 Another", 0.5, label="sub_heading"), row(6, "Nox ruit", 0.6)
+    right = [row(1, "The early moon", 0.1), row(2, "gives her light", 0.2)]
+    assert above_heads([left, head, under, *right]) == [left, *right, head, under]
+    assert above_heads([left, head, under, right[0]]) == [left, head, under, right[0]]  # one line alone has lost its place
+
+
+def test_headings_in_capitals():
+    from rebind.structure.typography import title_case
+
+    assert title_case("II.—HIS LEADING IDEAS") == "II.—His Leading Ideas"
+    assert title_case("34B Veni") == "34B Veni"
+    assert title_case("39 A solis ortus") == "39 A solis ortus"
+
+
+def test_a_bracket_is_upright_if_either_end_is():
+    from rebind.structure.typography import typeset
+
+    got = typeset([{"t": "(Life,", "i": True}, {"t": "p.", "i": False}, {"t": "9).", "i": False}])
+    assert [(t["t"], t["i"], t["sp"]) for t in got[:2]] == [("(", False, False), ("Life,", True, False)]
+    assert [t["t"] for t in typeset([{"t": "(Life)", "i": True}])] == ["(Life)"]
+
+
+def test_two_volumes_is_not_a_second_note_two():
+    a = assembler()
+    text = row(1, "One thing and another.", 0.3)
+    text.tokens += [{"ref": "2"}]
+    lines = [text, row(2, "See his book,", 0.9, 0.7, ref="2", label="footnote"), row(3, "2 vols.", 0.92, 0.7, label="footnote")]
+    assert not a.next_note(lines[2], {"mark": "2", "page": 1, "raised": True}, lines)
+
+
+def test_a_word_of_verse_turned_over_stays_with_its_line():
+    from rebind.structure.label import settled
+    from rebind.structure.passages import TURN
+
+    lines = [row(1, "A softer sound than this low", 0.3, label="verse", indent=2.0), row(2, "Name,", 0.32, indent=4.5, gap=0.9)]
+    settled(lines)
+    assert (lines[1].label, lines[1].why) == ("verse", TURN)

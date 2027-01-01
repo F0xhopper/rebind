@@ -8,11 +8,11 @@ from .measure import Line
 
 REMOVED = {"running_head", "page_number", "signature_mark", "catchword", "ornament", "printer_line"}
 HEADING = re.compile(
-    r"^(chapter|book|part|section|lecture|letter|canto|act|scene|sermon|essay|appendix|volume)\b\.?\s*"
+    r"^(chapter|chap|book|part|section|lecture|letter|canto|act|scene|sermon|essay|appendix|volume)\b\.?\s*"
     r"([ivxlcdm]+|\d+|the\s+\w+|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|last)?\b\.?",
     re.I,
 )
-BARE = re.compile(r"(?i)(chapter|book|part)\s+([ivxlcdm]+|\d+)\W*")  # a number and no title
+BARE = re.compile(r"(?i)(chapter|chap\.?|book|part)\s+([ivxlcdm]+|\d+)\W*")  # a number and no title
 LEADER = re.compile(r"(?:[.…·]\s?){4,}\s*\S")
 FINISHED = re.compile(r"[.!?:][\"'”’)\]]*$")
 CAPITAL = re.compile(r"^[\"“‘' (]*[A-Z]")

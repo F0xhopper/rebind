@@ -19,7 +19,7 @@ from ..read import NOT_READ, in_scope, is_old, offline
 from ..text import EDGE, is_number, key, letters, roman_value
 from . import pictures
 from .measure import Line, book_shape, fill, find_gutter, load, set_columns, weigh
-from .passages import BARE, FINISHED, HEADING, LEADER, REMOVED, entries, in_order, verses
+from .passages import BARE, FINISHED, HEADING, LEADER, REMOVED, TURN, entries, in_order, verses
 
 VERSION = 6
 MODEL_LABELS = [
@@ -83,6 +83,7 @@ def sort_lines(book: Book, texts: dict[int, dict]) -> Sorted:
                 g = find_gutter(best_boxes(book, n), scope[n]["width"], 0.04)
                 gutters[n] = g if g is not None and abs(g / scope[n]["width"] - usual) < 0.05 else None
     for n in running:
+        out_of_place(pages[n])
         set_columns(pages[n], gutters[n])
         weigh(book.image(n), pages[n])
     drawn = {n: pictures.find(book.image(n), pages[n], shape_step(pages[n])) for n in running}
@@ -111,6 +112,16 @@ def sort_lines(book: Book, texts: dict[int, dict]) -> Sorted:
     return Sorted(scope, pages, running, gutters, drawn, printed)
 
 
+def out_of_place(lines: list[Line]) -> None:
+    """One line whose words were found far up the page (the same words may stand there too), between two that follow each other."""
+    for a, b, c in zip(lines, lines[1:], lines[2:], strict=False):
+        tall = max(1, a.box[3] - a.box[1])
+        if a.guessed or b.guessed or c.guessed or not jumps(a, b) or a.box[1] - b.box[3] < 3 * tall:
+            continue
+        if c.box[1] >= a.box[3] and c.box[1] - a.box[3] < 4 * tall:
+            b.box, b.guessed = [c.box[0], a.box[3], c.box[2], c.box[1]], True
+
+
 def label(book: Book, ctx: Context) -> None:
     texts = {p["n"]: book.read_json("text", f"{p['n']:04d}.json") for p in in_scope(book) if p["kind"] not in NOT_READ}
     s = sort_lines(book, texts)
@@ -124,6 +135,8 @@ def label(book: Book, ctx: Context) -> None:
         guess_all(pages, asked)
     for n in running:
         settled(pages[n])
+        if gutters.get(n) is None:
+            pages[n][:] = above_heads(pages[n])
     below_notes({n: pages[n] for n in running}, is_old(book))
     for n, lines in pages.items():
         rows = [
@@ -153,6 +166,11 @@ HEADS = ("chapter_heading", "section_heading", "sub_heading")
 def settled(lines: list[Line]) -> None:
     """A sentence does not turn from text into quotation halfway: a line that carries one on keeps the label it began with."""
     heads = ("section_heading", "sub_heading", "heading_continued")
+    for a, b in zip(lines, lines[1:], strict=False):  # a word or two of a line of verse, turned over
+        words = len(b.text.split())
+        if a.label == "verse" and b.label in ("verse", "body") and b.indent > a.indent + 1.5 and b.gap < 1.5 and a.why != TURN:
+            if words <= 3 and b.text[:1].islower() or words <= 2 and not re.search(r"[.,;:!?][\"'”’)]*$", a.text):
+                b.label, b.why = "verse", TURN
     for a, b in zip(lines, lines[1:], strict=False):
         if a.label in heads and b.label in heads[:2] and a.bold and b.bold and a.caps == b.caps and a.col == b.col:
             if b.gap < 1.3 and not FINISHED.search(a.text):
@@ -165,7 +183,12 @@ def settled(lines: list[Line]) -> None:
             elif a.label == "body" and a.centred and b.label in HEADS:
                 a.label, a.why = b.label, "the number over a title"
                 b.label, b.why = "heading_continued", "the title under a number"
-        if {a.label, b.label} == {"body", "quote"} and a.col == b.col and abs(a.indent - b.indent) < 0.5 and b.gap < 1.5:
+        if (
+            {a.label, b.label} == {"body", "quote"}
+            and a.col == b.col
+            and b.gap < 1.5
+            and (abs(a.indent - b.indent) < 0.5 or b.text[:1].islower())
+        ):
             if a.short < 1.5 and not re.search(r"[.!?:][\"'”’)\]]*$", a.text):
                 b.label, b.why = a.label, "carries on the sentence above"
 
@@ -221,7 +244,7 @@ def heads_and_numbers(pages: dict[int, list[Line]], title: str = "") -> None:
         if titled or len(alike) >= 2 or (in_band and len(alike) >= 1 and ln.gap != 0 and len(ln.text) < 60):
             ln.label, ln.why = "running_head", f"repeats on {len(alike)} pages near this one"
             # a head split by the reader into two lines on one row
-            for other in pages[n]:
+            for other in pages[n][: pages[n].index(ln) + 3]:  # a line read much later has only lost its place
                 if other is not ln and other.label == "body" and other.at < ln.at + 0.012 and len(other.text) < 50:
                     other.label, other.why = "running_head", "on the same row as a running head"
     heads = sum(ln.label == "running_head" for ln in tops.values())
@@ -295,6 +318,23 @@ def catchwords(pages: dict[int, list[Line]]) -> None:
 ENDING = ("finis", "theend", "theendofthebook", "finisoperis")
 
 
+def above_heads(lines: list[Line]) -> list[Line]:
+    """Two texts side by side, under one heading after another: a reader that goes down the whole left side first comes back up
+    past a heading. What stands above a heading is read before it."""
+    out = list(lines)
+    for head in [ln for ln in lines if ln.label in HEADS and not ln.guessed]:
+        at = out.index(head)
+        late = [
+            ln
+            for ln in out[at + 1 :]
+            if not ln.guessed and ln.label not in REMOVED and ln.label != "margin" and ln.box[3] <= head.box[1] + 4
+        ]
+        late = [ln for ln in late if any(abs(out.index(ln) - out.index(x)) == 1 for x in late)]  # never one line by itself
+        if late:
+            out = [*out[:at], *late, *(ln for ln in out[at:] if ln not in late)]
+    return out
+
+
 def below_notes(pages: dict[int, list[Line]], old: bool) -> None:
     """Nothing but notes comes after a note, and in old books nothing but notes comes after the catchword."""
     for lines in pages.values():
@@ -306,6 +346,7 @@ def below_notes(pages: dict[int, list[Line]], old: bool) -> None:
                     ln.label, ln.why = "footnote", "below the notes"
 
 
+CARRIED = "carries on a note from the page before"
 NOTE_START = re.compile(r"^(\d{1,3}|[*†‡§‖¶]{1,3}|\([a-z0-9]{1,2}\)|[a-z]\))$")
 
 
@@ -317,6 +358,17 @@ def starts_note(ln: Line) -> bool:
     return bool(NOTE_START.match(ln.tokens[0]["t"].rstrip("."))) and len(ln.tokens) > 1 and ln.size < 0.95
 
 
+def stanza(live: list[Line], i: int) -> bool:
+    """A small raised number at the head of a verse: short lines that each open with a capital, and no note among them."""
+    rows = live[i : i + 3]
+    return (
+        len(rows) == 3
+        and "ref" in rows[0].tokens[0]
+        and all(re.match(r"[\"“‘' (]*[A-ZÆŒÀ-Þ]", ln.text) and ln.short > 3 for ln in rows)
+        and not any(starts_note(ln) for ln in rows[1:])
+    )
+
+
 def footnotes(pages: dict[int, list[Line]]) -> None:
     """Notes sit at the foot, in smaller type. They start with a mark, or carry on from the page before."""
     open_note = False
@@ -324,6 +376,7 @@ def footnotes(pages: dict[int, list[Line]]) -> None:
         live = [ln for ln in pages[n] if ln.label == "body"]
         starts = [i for i, ln in enumerate(live) if starts_note(ln) and (ln.at > 0.35 or i > 2)]
         first = None
+        heads = [i for i in starts if stanza(live, i)]
         plain = [
             int(t) for i in starts if "ref" not in live[i].tokens[0] and (t := live[i].tokens[0]["t"].strip(".()")).isdigit()
         ]
@@ -332,11 +385,16 @@ def footnotes(pages: dict[int, list[Line]]) -> None:
             starts = []  # one number after another and no raised mark on the page: a numbered list
         for i in starts:
             rest = [ln.size for ln in live[i:] if len(ln.text) > 12]
-            marked_above = {t["ref"] for ln in live[:i] for t in ln.tokens if "ref" in t}
+            marked_above = {t["ref"] for k, ln in enumerate(live[:i]) for t in ln.tokens[k in heads :] if "ref" in t}
             mark = live[i].tokens[0].get("ref") or live[i].tokens[0].get("t", "").strip(".()")
+            if "ref" not in live[i].tokens[0] and mark not in marked_above:
+                if any("ref" in live[k].tokens[0] and k not in heads for k in starts if k > i):
+                    continue  # '25.' at the head of a paragraph, on a page whose notes have raised marks
             small = not rest or sum(s < 0.96 for s in rest) >= 0.7 * len(rest)
             again = any(live[k].tokens[0].get("ref") == mark for k in starts if k > i)
             if again and mark not in marked_above:  # the mark at the head of a paragraph, and its note further down
+                continue
+            if i in heads and mark not in marked_above:
                 continue
             if small or mark in marked_above:
                 first = i
@@ -349,11 +407,7 @@ def footnotes(pages: dict[int, list[Line]]) -> None:
             j = limit
         for k in range(j, len(live)):
             live[k].label = "footnote"
-            live[k].why = (
-                "small type at the foot, after a mark"
-                if first is not None and k >= first
-                else "carries on a note from the page before"
-            )
+            live[k].why = "small type at the foot, after a mark" if first is not None and k >= first else CARRIED
         open_note = j < len(live) and not re.search(r"[.!?][\"'”’)]*$", live[-1].text)
 
 
