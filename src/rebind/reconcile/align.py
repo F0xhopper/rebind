@@ -7,7 +7,7 @@ import copy
 import difflib
 import statistics
 
-from ..text import key, letters, parse_line
+from ..text import carry_italics, key, letters, parse_line
 
 
 def union(boxes: list[list[int]]) -> list[int]:
@@ -17,7 +17,7 @@ def union(boxes: list[list[int]]) -> list[int]:
 def first_lines(text: str) -> list[dict]:
     """The first reading as lines of tokens."""
     out, margin = [], False
-    for raw in text.splitlines():
+    for raw in carry_italics(text.splitlines()):
         if raw.strip().lower() == "[margin]":
             margin = True
             continue

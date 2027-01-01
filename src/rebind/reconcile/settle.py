@@ -20,7 +20,7 @@ from .align import align, printed_lines, union
 
 HARD_SHARE = 0.85  # readings that agree on less than this send the page to the careful reader
 AUDIT_LINES, AUDIT_RULED = 24, 12
-VERSION = 9
+VERSION = 10
 
 
 def strip(book: Book, n: int, box: list[int], pad: float = 0.45) -> Image.Image:
@@ -163,7 +163,7 @@ def settle(book: Book, ctx: Context) -> None:
     for n, r in aligned.items():
         for d in r["diffs"]:
             d["id"] = hashlib.sha1(f"{n}|{d['box']}|{d['first']}|{d['second']}".encode()).hexdigest()[:10]
-            d["how"] = rule(d, vocab, old)
+            d["how"] = "marker" if note_number(d, r["lines"]) else rule(d, vocab, old)
             if d["kind"] == "missing" and is_head(d, heads):
                 d["how"] = "head"
             if d["how"] == "ask" and same_place(d, r["lines"]):
@@ -518,6 +518,11 @@ def apply(r: dict, old: bool) -> None:
     for d, new in sorted(inserts, key=lambda x: x[0]["after"], reverse=True):
         li, ti = d["after"]
         token = [{"t": w, "i": False, "box": d["box"], "s": "settled", "d": d["id"]} for w in new]
+        wrong = r["lines"][li]["tokens"][ti + 1 : ti + 3] if li >= 0 else []
+        if len(new) == 1 and re.fullmatch(r"\d{2,}\W?", new[0]) and any(len(t.get("ref", "")) == len(key(new[0])) for t in wrong):
+            # the first reader took a number in the text for the mark of a note
+            k = next(k for k, t in enumerate(wrong) if "ref" in t)
+            del r["lines"][li]["tokens"][ti + 1 : ti + 2 + k]
         if d["kind"] == "missing" and d["strip"]:
             r["lines"].insert(li + 1, {"id": f"x{d['id']}", "tokens": token, "box": d["strip"]})
         elif li >= 0:
@@ -549,6 +554,20 @@ def one_row(lines: list[dict]) -> list[dict]:
                 continue
         out.append(ln)
     return out
+
+
+def note_number(d: dict, lines: list[dict]) -> bool:
+    """Whether the checker only adds the number of a footnote that the first reader has as a mark: the mark before the word
+    ('4"The'), or the one that opens the next line ('10-13. 33')."""
+    if not d["first"] or not d["second"] or not d["at"]:
+        return False
+    (a, i), (b, j) = d["at"][0], d["at"][-1]
+    before = lines[a]["tokens"][i - 1].get("ref", "") if i else ""
+    rest = lines[b]["tokens"][j + 1 :]
+    after = (rest or (lines[b + 1]["tokens"] if b + 1 < len(lines) else [{}]) or [{}])[0].get("ref", "")
+    first, second = letters(d["first"]), letters(d["second"]).replace("\ufffe", "")
+    near = lambda x, y: key(x).replace("i", "1") == key(y).replace("i", "1")  # noqa: E731
+    return bool(before.isdigit() and near(second, before + first)) or bool(after.isdigit() and near(second, first + after))
 
 
 def elsewhere(lines: list[dict], d: dict) -> bool:

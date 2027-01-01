@@ -147,6 +147,9 @@ def label(book: Book, ctx: Context) -> None:
     ctx.progress("label", len(pages), len(pages))
 
 
+HEADS = ("chapter_heading", "section_heading", "sub_heading")
+
+
 def settled(lines: list[Line]) -> None:
     """A sentence does not turn from text into quotation halfway: a line that carries one on keeps the label it began with."""
     heads = ("section_heading", "sub_heading", "heading_continued")
@@ -154,6 +157,14 @@ def settled(lines: list[Line]) -> None:
         if a.label in heads and b.label in heads[:2] and a.bold and b.bold and a.caps == b.caps and a.col == b.col:
             if b.gap < 1.3 and not FINISHED.search(a.text):
                 b.label, b.why = "heading_continued", "carries on the heading above"
+        # a number alone in the middle, and its title under it
+        if is_number(a.text.strip(" .")) and b.col == a.col and 1.2 < b.gap < 4 and len(b.text) < 90:
+            middle = b.indent > 0.6 and b.short > 0.6 and abs(b.indent - b.short) < 1.5
+            if a.label in HEADS and (b.label in HEADS or (b.label == "body" and middle)):
+                b.label, b.why = "heading_continued", "the title under a number"
+            elif a.label == "body" and a.centred and b.label in HEADS:
+                a.label, a.why = b.label, "the number over a title"
+                b.label, b.why = "heading_continued", "the title under a number"
         if {a.label, b.label} == {"body", "quote"} and a.col == b.col and abs(a.indent - b.indent) < 0.5 and b.gap < 1.5:
             if a.short < 1.5 and not re.search(r"[.!?:][\"'”’)\]]*$", a.text):
                 b.label, b.why = a.label, "carries on the sentence above"
@@ -313,6 +324,12 @@ def footnotes(pages: dict[int, list[Line]]) -> None:
         live = [ln for ln in pages[n] if ln.label == "body"]
         starts = [i for i, ln in enumerate(live) if starts_note(ln) and (ln.at > 0.35 or i > 2)]
         first = None
+        plain = [
+            int(t) for i in starts if "ref" not in live[i].tokens[0] and (t := live[i].tokens[0]["t"].strip(".()")).isdigit()
+        ]
+        raised = any("ref" in t for ln in live for t in ln.tokens)
+        if not raised and sum(b - a == 1 for a, b in zip(plain, plain[1:], strict=False)) >= 3:
+            starts = []  # one number after another and no raised mark on the page: a numbered list
         for i in starts:
             rest = [ln.size for ln in live[i:] if len(ln.text) > 12]
             marked_above = {t["ref"] for ln in live[:i] for t in ln.tokens if "ref" in t}

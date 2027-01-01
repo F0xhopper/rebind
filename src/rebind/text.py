@@ -61,6 +61,21 @@ def parse_line(line: str) -> list[dict]:
     return out
 
 
+def carry_italics(lines: list[str]) -> list[str]:
+    """Italics opened on one line and closed on the next, marked on each line by itself."""
+    out = list(lines)
+    opens, closes = re.compile(r"(?:^|(?<=[\s(\[\"“‘'—]))_(?=[^\s_])"), re.compile(r"(?<=[^\s_])_(?=$|[\W\d])")
+    for i in range(len(out) - 1):
+        a, b = out[i], out[i + 1]
+        last = max((m.start() for m in opens.finditer(a)), default=-1)
+        if last < 0 or closes.search(a, last + 1):
+            continue
+        shut, fresh = closes.search(b), opens.search(b)
+        if shut and not (fresh and fresh.start() < shut.start()):
+            out[i], out[i + 1] = a.rstrip() + "_", "_" + b.lstrip()
+    return out
+
+
 def plain(tokens: list[dict]) -> str:
     return " ".join(t["t"] for t in tokens if "t" in t)
 
@@ -85,6 +100,20 @@ def roman_value(word: str) -> int:
 def word_list() -> frozenset[str]:
     p = Path("/usr/share/dict/words")
     return frozenset(p.read_text(encoding="utf-8", errors="replace").lower().split()) if p.exists() else frozenset()
+
+
+@functools.cache
+def names() -> frozenset[str]:
+    """Words the word list has only with a capital: Thomas, Paris."""
+    p = Path("/usr/share/dict/words")
+    words = set(p.read_text(encoding="utf-8", errors="replace").split()) if p.exists() else set()
+    return frozenset(w.lower() for w in words if w[:1].isupper() and w.lower() not in words)
+
+
+def is_name(word: str) -> bool:
+    """Whether a word printed all in capitals is most likely a name: the list has it only as one, or not at all."""
+    w = word.lower()
+    return bool(word_list()) and w.isalpha() and len(w) > 3 and (w in names() or not known(w))
 
 
 def known(word: str) -> bool:

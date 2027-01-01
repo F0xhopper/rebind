@@ -6,15 +6,16 @@ How Rebind will be built. It rests on [`RESEARCH.md`](RESEARCH.md) ("R§3.2" poi
 
 ## 0. Where it stands (1 January 2027)
 
-The library, the worker, the API and the command line work. Three books have been through them:
+The library, the worker, the API and the command line work. Four books have been through them:
 
 | Book | Kind | Words | Both readings agreed | Spent | Left to review |
 |---|---|---|---|---|---|
 | Chesterton, *St. Francis of Assisi*, 1923 | Plain modern prose, 200 images | 45,217 | 99.7% | $0.59 | 0 |
 | Farmer, *Essay on the Learning of Shakespeare*, 1767 | Long s, footnotes, 70 images | 10,759 | 98.0% | $1.05 | 8 |
-| Evans, *Bradwell: Ancient and Modern*, 1912 | Two columns, portraits, lists, worn type, 164 images | 101,865 | 99.1% | $4.68 | 188 |
+| Evans, *Bradwell: Ancient and Modern*, 1912 | Two columns, portraits, lists, worn type, 164 images | 101,865 | 99.1% | $4.68 | 189 |
+| Aquinas, *Concerning Being and Essence*, tr. Leckie, 1937 | Numbered lists, long footnotes, Latin, 104 images | 24,914 | 99.5% | $0.36 | 4 |
 
-All three pass EPUBCheck with no errors or warnings. Agreement between the readings is not the same as accuracy. Only the first book has been compared with a separate checked text: 0.14% of words differed.
+The fourth is still in copyright in the United States, so it was a private test and none of its text is kept here. All four pass EPUBCheck with no errors or warnings. Agreement between the readings is not the same as accuracy. Only the first book has been compared with a separate checked text: 0.14% of words differed.
 
 **Proofreading by eye.** Random pages were read against the scans by a second model, which was not told where errors were likely. Each round used pages not read before:
 
@@ -24,8 +25,20 @@ All three pass EPUBCheck with no errors or warnings. Agreement between the readi
 | 2. *Bradwell* | 8 | 6,314 | 4 |
 | 3. *Bradwell*, after the rules below | 8 | about 6,700 | 0, and one "æ" given as "ae" |
 | 3. *St. Francis* and *Essay*, after the rules below | 2, 3 | 495, about 620 | 0 |
+| 4. *Concerning Being and Essence*, as first built and then after its rules | 14, 12 | about 4,500, about 3,300 | 1, 1 (both a line-end hyphen wrongly kept, since fixed) |
 
 In round 3 the reading order was right on all 13 pages. Five punctuation marks were certainly wrong, at least three of them specks or stains in the paper read as print. None found in 6,700 words still allows a true rate of up to about 1 in 2,200. The same model family read the book and proofread it, so a mistake both make would not show.
+
+**What a book nobody had prepared for showed.** The fourth book was run with no help, in under two minutes. Its words were right, but its structure was not: a numbered list became 21 false footnotes, a part title and two section titles were lost, a library's notice opened the book, and the translator and year were missed. Each was fixed by a general rule:
+
+- Numbers that follow one another on a page with no raised mark are a list, not notes.
+- A number alone over a title belongs to the title.
+- A chapter with only a number over it takes its name in the menu from the printed contents.
+- Notes numbered through the book keep their printed numbers, and the run corrects a misread figure (13 read as 18).
+- Italics that run over the end of a line are kept. They used to stop there.
+- Line-end hyphens in names are joined unless the book or a word list says otherwise. This also corrected eight words in the older books.
+
+Still wrong: the level of an indented list entry is not shown, and italics sometimes take in the bracket or comma beside them.
 
 **Layout.** All 135 text pages of *Bradwell* were labelled line by line by a model to make an answer key. Line faults fell from 3,119 to 676 of 15,955. The rules were written with that key in view, so a new book will do worse. What is left is mostly list entries taken for prose (about 240 lines), verse (85), and amounts lists shown as pictures.
 

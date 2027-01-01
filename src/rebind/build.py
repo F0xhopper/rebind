@@ -18,6 +18,7 @@ from .read import prepare, read
 from .reconcile.settle import settle
 from .report import data, page
 from .structure.assemble import assemble
+from .structure.details import complete
 from .structure.label import label
 
 STAGES = ("collect", "prepare", "read", "settle", "label", "build")
@@ -42,6 +43,7 @@ def build(book: Book, ctx: Context) -> dict:
     """Assemble, make the cover, write the EPUB, check it, and write the report. Uses only what is on disk."""
     ctx.check_cancelled()
     book.event("stage", stage="build")
+    complete(book)
     a = assemble(book)
     if not a.details.get("title"):
         raise DetailsNotConfirmed("The book has no title. Give it one before building.")

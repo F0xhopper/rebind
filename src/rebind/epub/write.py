@@ -183,6 +183,7 @@ class Writer:
         where, out = s["id"], []
         level1 = False
         named = s["title"]
+        menu = f"{named}: {s['listed']}" if s.get("listed") else named
         first_entry = len(self.toc)
         for k, b in enumerate(s["blocks"]):
             kind = b["type"]
@@ -203,7 +204,7 @@ class Writer:
                     self.toc.append(
                         (
                             n,
-                            named if n == 1 and not level1 else b["text"],
+                            menu if n == 1 and not level1 else b["text"],
                             f"{where}.xhtml" if n == 1 and not level1 else f"{where}.xhtml#{ident}",
                         )
                     )

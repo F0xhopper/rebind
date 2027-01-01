@@ -69,6 +69,8 @@ def typeset(tokens: list[dict], long_s: str = "modern") -> list[dict]:
     closes = 0  # an opening single quote that nothing closes is an apostrophe: 'till, 'stablishment
     for t in reversed(out):
         w = t.get("t", "")
+        if re.fullmatch(r"[“(\[]*‘[\w-]+[.,;:!?]*’[”.,;:!?…)\]—]*", w):
+            continue  # one word in quotation marks of its own: ‘form’
         if re.match(r"‘[a-zæœ]", w):
             if closes:
                 closes -= 1

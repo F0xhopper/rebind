@@ -12,7 +12,7 @@ from rapidfuzz import fuzz
 from .. import corrections
 from ..book import Book
 from ..read import in_scope
-from ..text import EDGE, is_number, key, known, letters
+from ..text import EDGE, is_name, is_number, key, known, letters
 from .label import SIGNATURE, UNCHECKED, jumps, starts_note
 from .measure import Line, load
 from .passages import BARE, CARRIES_ON, HEADING, REMOVED, TURN
@@ -36,6 +36,10 @@ TYPES = (
     ("dedication", r"dedication"),
     ("index", r"index"),
 )
+
+
+LINKS = {"upon", "under", "on", "in", "le", "de", "la", "by", "the", "super", "next", "cum"}  # Stratford-upon-Avon
+PREFIXES = {"con", "com", "dis", "mis", "per", "pro", "sub", "sup", "par", "col", "cor"}  # never a word of their own
 
 
 def captions_of(drawn: list[list[int]], lines: list[Line]) -> dict[str, list[list[int]]]:
@@ -138,6 +142,7 @@ class Assembler:
     def __init__(self, book: Book):
         self.book = book
         self.scope = in_scope(book)
+        self.title_page = next((p["n"] for p in self.scope if p["kind"] == "title"), 0)
         self.fixes = corrections.load(book)
         self.details = dict(book.details)
         self.issues: list[dict] = []
@@ -289,6 +294,8 @@ class Assembler:
         bare = w.strip(EDGE + "“”‘’—")
         forms = self.forms.get(bare.lower())
         best = max((f for f in forms if not f.isupper() or len(f) == 1), key=lambda f: forms[f], default=None) if forms else None
+        if best is None and is_name(bare):
+            best = capital(bare.lower())
         return w.replace(bare, best or bare.lower()) if bare else w
 
     # lines into blocks
@@ -316,12 +323,18 @@ class Assembler:
             keep, why = want == "keep", "a person"
         elif together or apart:
             keep, why = apart > together, "the same word elsewhere in this book"
+        elif head[:1].isupper() and bare.split("-")[0] in LINKS and (len(bare) > 3 or "-" in bare) and not known(joined):
+            keep, why = True, "the name of a place"
         elif known(joined) and not re.match(r"[A-Z]", tail):
             keep, why = False, "a word list"
-        elif (
-            re.match(r"[A-Z]", tail)
-            or "-" in key(head)
-            or known(bare)
+        elif re.match(r"[A-Z]", tail):
+            keep, why = True, "the second half has a capital"
+        elif part in PREFIXES:
+            keep, why = False, "the first half is never a word of its own"
+        elif head[:1].isupper() and not head.isupper() and "-" not in key(head) and not self.vocab[bare]:
+            keep, why = False, "a name, and its second half is no word of this book"
+        elif "-" in key(head) or (
+            known(bare)
             and len(bare) > 2
             and (part in ("re", "co", "ex", "non", "un", "pre", "anti", "semi", "self") or known(part) and len(part) > 2)
         ):
@@ -382,6 +395,8 @@ class Assembler:
             lines = self.pages.get(n, [])
             if kind in ("title", "imprint", "contents", "illustrations_list"):
                 continue
+            if kind == "text" and n < self.title_page and sum(len(ln.text.split()) for ln in lines) < 12:
+                continue  # a library's or a scanner's own notice before the title page
             if kind in ("dedication", "epigraph") and any(ln.label == "body" for ln in lines):
                 self.section(kind, "")
                 para = None
@@ -495,7 +510,7 @@ class Assembler:
                 )
                 tokens = [{**t, "p": n} for t in ln.tokens]
                 if ln.label == "footnote":
-                    fresh = starts_note(ln)
+                    fresh = starts_note(ln) and (notes is None or self.next_note(ln, notes, lines))
                     if fresh or notes is None:
                         mark_text = (ln.tokens[0].get("ref") or ln.tokens[0].get("t", "").strip(".()")) if fresh else ""
                         notes = {"mark": mark_text, "page": n, "box": ln.box, "tokens": tokens[1:] if fresh else tokens}
@@ -528,6 +543,10 @@ class Assembler:
                 start = self.starts(ln, before, para, label, body_seen == 0)
                 if label == "entry":
                     start = ln.why != CARRIES_ON
+                    if not start and before and para and before.short > 3 and re.match(r"\([A-Z]", ln.text):
+                        said = next((t["t"] for t in reversed(para["tokens"]) if "t" in t), "")
+                        if TERMINAL.search(said) and ln.short < 1:  # a remark under the list, not the end of its last entry
+                            label, start = "body", True
                     first = next((t for t in tokens if "t" in t), None)
                     if first and first["t"] == ",":  # half of a worn ditto mark
                         first["t"] = "„"
@@ -583,6 +602,16 @@ class Assembler:
         self.check()
         return out
 
+    def next_note(self, ln: Line, notes: dict, lines: list[Line]) -> bool:
+        """A figure that opens a line of a note is a new note only if it follows on, or the text above has that mark:
+        '335 b 8' may be part of a reference."""
+        mark = ln.tokens[0].get("t", "").strip(".()")
+        if "ref" in ln.tokens[0] or not mark.isdigit():
+            return True
+        if any(t.get("ref") == mark for x in lines if x.label != "footnote" for t in x.tokens):
+            return True
+        return notes["page"] == ln.page and notes["mark"].isdigit() and int(mark) == int(notes["mark"]) + 1
+
     def breaks(self, ln: Line, above: Line | None, note: dict, n: int) -> bool:
         """Whether a line inside a note starts afresh: a new paragraph, a line of verse, or the prose after verse."""
         mine = [x for x in self.pages[n] if x.label == "footnote" and not x.guessed]
@@ -614,6 +643,11 @@ class Assembler:
         if last.endswith("-") and not last.endswith("--") and not last.endswith("—"):
             return False
         ended = bool(TERMINAL.search(last))
+        blocks = self.sections[-1]["blocks"]
+        under_head = len(blocks) > 1 and blocks[-1] is para and blocks[-2]["type"] == "heading"
+        if label == "body" and under_head and before.short < 0.6 and before.indent < 1 and 1.8 < ln.indent < 6:
+            if sum("t" in t for t in para["tokens"]) <= len(before.text.split()) + 1:
+                return False  # set in beside a large first letter, after a line that happens to end in 'St.'
         # lists set as paragraphs: after a finished item, a line that opens with a year and a dash, a number or a ditto mark
         # is the next item, and so is a line hung out to the left of the text
         if (ended or last[-1:].isdigit()) and not ln.guessed and not before.guessed:
@@ -668,6 +702,7 @@ class Assembler:
             and blocks[-1]["page"] == n
             and ln.gap < 5
             and (HEADING.match(" ".join(t.get("t", "") for t in blocks[-1]["lines"][-1])) or level == 1)
+            and not self.half_title(blocks[-1])
         ):
             blocks[-1]["lines"].append(mark + tokens)
             return
@@ -678,6 +713,11 @@ class Assembler:
         elif level == 1:
             self.section("chapter", "")
         self.block({"type": "heading", "level": level, "lines": [mark + tokens], "page": n, "box": ln.box})
+
+    def half_title(self, b: dict) -> bool:
+        """The book's own title, printed again above its first part."""
+        said = letters([t["t"] for x in b["lines"] for t in x if "t" in t])
+        return len(said) > 5 and said == letters([self.details.get("title", "")])
 
     def index(self, lines: list[Line], page_mark: str | None) -> None:
         if self.sections[-1]["type"] != "index":
@@ -724,6 +764,12 @@ class Assembler:
             for note in s["notes"]:
                 note["tokens"] = typeset(note["tokens"], long_s)
             del s["raw_notes"]
+        for s in self.sections:  # old figures: a 1 drawn like a small capital I, known by the 2 that follows it
+            for level in (2, 3):
+                row = [b for b in s["blocks"] if b["type"] == "heading" and b["level"] == level and b.get("number")]
+                for b, c in zip(row, row[1:], strict=False):
+                    if b["number"] == "I" and c["number"] == "2":
+                        b.update(number="1", text=f"1{b['text'][1:]}")
         self.sections = [s for s in self.sections if s["blocks"]]
         for i, s in enumerate(self.sections):
             head = next((b for b in s["blocks"] if b["type"] == "heading"), None)
@@ -764,7 +810,7 @@ class Assembler:
         number, name = "", text
         if m and m.group(2):
             number, name = text[: m.end()].strip(" .:—-"), text[m.end() :].strip(" .:—-")
-        elif b["level"] == 1 and len(raw) > 1 and is_number(raw[0]):
+        elif len(raw) > 1 and is_number(raw[0].strip(" .")):
             number, name = raw[0].strip(" ."), " ".join(raw[1:])
         else:
             m2 = re.match(r"^([IVXLC]+|\d{1,2})[.:—\s]\s*(?=\S)", text)
@@ -797,6 +843,9 @@ class Assembler:
         ]
         used: set[int] = set()
         number = 0
+        printed = [int(x["mark"]) if x["mark"].isdigit() else 0 for x in notes]
+        # numbers that run on through the book are kept as printed; stars, and numbers that begin again on each page, are not
+        keep = bool(printed) and printed[0] > 0 and all(a < b for a, b in zip(printed, printed[1:], strict=False))
         page = None
         for ts, i in places:
             t = ts[i]
@@ -811,12 +860,14 @@ class Assembler:
                 self.issue("note_mark", page, None, f"The mark '{t['ref']}' on this page has no note.", 2)
                 continue
             used.add(found)
-            number += 1
+            number = printed[found] if keep else number + 1
             ts[i] = {"note": number, "p": page}
-            s["notes"].append({"number": number, "mark": t["ref"], "page": page, "tokens": notes[found]["tokens"]})
+            s["notes"].append(
+                {"number": number, "mark": t["ref"], "foot": notes[found]["mark"], "page": page, "tokens": notes[found]["tokens"]}
+            )
         for k, x in enumerate(notes):
             if k not in used:
-                number += 1
+                number = printed[k] if keep else number + 1
                 s["notes"].append({"number": number, "mark": x["mark"], "page": x["page"], "tokens": x["tokens"], "alone": True})
                 self.issue(
                     "note_alone",
@@ -826,9 +877,28 @@ class Assembler:
                     2,
                     text=" ".join(t.get("t", "") for t in x["tokens"])[:120],
                 )
+        self.run_of_numbers(s, places)
         for b in s["blocks"]:  # a mark that led nowhere is not shown
             if "tokens" in b:
                 b["tokens"] = [t for t in b["tokens"] if "lost_ref" not in t]
+
+    def run_of_numbers(self, s: dict, places: list[tuple[list[dict], int]]) -> None:
+        """Notes numbered through the book keep their printed numbers. The figures are tiny, and 13 is easily read as 18, so
+        the run decides: most of the notes must fit it, by the mark in the text or the one at the foot."""
+        notes = s["notes"]
+        if len(notes) < 2 or any(x.get("alone") for x in notes):
+            return
+        value = lambda m: int(m) if m.isdigit() else -999  # noqa: E731
+        starts = collections.Counter(v for k, x in enumerate(notes) for v in {value(x["mark"]) - k, value(x["foot"]) - k})
+        start = max(starts, key=lambda v: starts[v])
+        if start < 1 or starts[start] < max(2, 0.7 * len(notes)):
+            return
+        new = {x["number"]: start + k for k, x in enumerate(notes)}
+        for ts, i in places:
+            if "note" in ts[i]:
+                ts[i]["note"] = new[ts[i]["note"]]
+        for x in notes:
+            x["number"] = new[x["number"]]
 
     # checks
 
@@ -848,7 +918,7 @@ class Assembler:
         heads = {s["title"]: s for s in self.sections if s["title"]}
         for s in self.sections:
             words = sum(len(b.get("tokens", [])) + sum(len(v["tokens"]) for v in b.get("lines", [])) for b in s["blocks"])
-            if s["type"] == "chapter" and s["title"] and words < 25:
+            if s["type"] == "chapter" and s["title"] and words < 25 and letters([s["title"]]) != letters([self.details["title"]]):
                 self.issue(
                     "short_chapter", s["blocks"][0]["page"], s["blocks"][0].get("box"), f"'{s['title']}' has almost no text.", 2
                 )
@@ -866,8 +936,20 @@ class Assembler:
                             text=f"{last} / {first}",
                         )
         listed = self.contents()
+        every = [b["text"] for s in self.sections for b in s["blocks"] if b["type"] == "heading"]
+        for b in (b for s in self.sections for b in s["blocks"]):  # a list of illustrations names the captions
+            said = b.get("caption") or (b.get("tokens") if b["type"] == "caption" else None) or ""
+            every.append(said if isinstance(said, str) else " ".join(t["t"] for t in said if "t" in t))
         for title, page in listed:
-            near = [h for h in heads if fuzz.partial_ratio(letters([title]), letters([h])) > 85]
+            near = [h for h in [*heads, *(t for t in every if t)] if fuzz.partial_ratio(letters([title]), letters([h])) > 85]
+            here = [s for s in self.sections if s["title"] and page and self.printed.get(s["blocks"][0]["page"]) == page]
+            if (
+                not near
+                and len(here) == 1
+                and re.fullmatch(r"(?i)(chapter|book|part|section|lecture|letter)\s+\w+\.?", here[0]["title"])
+            ):
+                here[0]["listed"] = title  # the chapter has only a number over it; its name stands in the book's own contents
+                continue
             if not near:
                 self.issue(
                     "contents",
@@ -890,8 +972,9 @@ class Assembler:
                     continue
                 m = re.match(r"^(.*?)[\s.]+(\d{1,4}|[ivxlc]{1,6})$", text)
                 if m and len(letters([m.group(1)])) > 2:
-                    title = re.sub(r"^([IVXLC]+|\d{1,2})[.\s]+", "", m.group(1)).strip(" .")
-                    out.append((title_case(f"{waiting} {title}".strip()), m.group(2)))
+                    title = f"{waiting[:-1]}{m.group(1)}" if waiting.endswith("-") else f"{waiting} {m.group(1)}"
+                    title = re.sub(r"^([IVXLC]+|\d{1,2})[.\s]+", "", title.strip()).strip(" .")
+                    out.append((title_case(title), m.group(2)))
                     waiting = ""
                 elif not HEADING.match(text):
                     waiting = text if len(text) < 60 else ""
