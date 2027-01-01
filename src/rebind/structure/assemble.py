@@ -262,7 +262,7 @@ class Assembler:
             under: dict | None = None  # a picture whose caption may come next
             table: list[Line] = []
             for ln in [*live, None]:
-                if table and (ln is None or ln.label != "table"):
+                if table and (ln is None or ln.label != "table" or ln.col != table[-1].col):
                     self.figure(
                         {
                             "type": "figure",
@@ -281,7 +281,12 @@ class Assembler:
                     self.issue(
                         "table",
                         n,
-                        [min(x.box[0] for x in table), table[0].box[1], max(x.box[2] for x in table), table[-1].box[3]],
+                        [
+                            min(x.box[0] for x in table),
+                            min(x.box[1] for x in table),
+                            max(x.box[2] for x in table),
+                            max(x.box[3] for x in table),
+                        ],
                         "A table, shown as a picture of the page.",
                         3,
                     )

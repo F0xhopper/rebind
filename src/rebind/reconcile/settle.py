@@ -19,7 +19,7 @@ from .align import align, printed_lines, union
 
 HARD_SHARE = 0.85  # readings that agree on less than this send the page to the careful reader
 AUDIT_LINES, AUDIT_RULED = 24, 12
-VERSION = 5
+VERSION = 6
 
 
 def strip(book: Book, n: int, box: list[int], pad: float = 0.45) -> Image.Image:
@@ -185,8 +185,6 @@ def settle(book: Book, ctx: Context) -> None:
         choice, said = claude.settle(ctx, strip(book, n, d["strip"]), b if swap else a, a if swap else b, n)
         if choice in "AB":
             choice = "first" if (choice == "A") != swap else "second"
-        if choice == "N" and len(letters([said])) < 0.5 * min(len(letters(x)) for x in (d["first"], d["second"]) if x):
-            choice = "?"  # a scrap of the place is not a reading of it
         d.update(answer={"N": "neither", "?": "none"}.get(choice, choice), text=said)
 
     book.path("decisions").mkdir(exist_ok=True)
@@ -210,6 +208,11 @@ def settle(book: Book, ctx: Context) -> None:
             raise
 
     for r in aligned.values():
+        for d in r["diffs"]:
+            if d.get("answer") == "neither" and not plausible(d):
+                d.update(answer="none", text="")
+            if not old and (seen := worn(d, vocab)):
+                d.update(worn=seen, answer="first", text="")
         apply(r, old)
     audit(book, ctx, aligned, off)
     for n, r in aligned.items():
@@ -243,9 +246,31 @@ def rule(d: dict, vocab: collections.Counter, old: bool) -> str:
             d["answer"], d["text"] = ("first" if real else "second"), ""  # an f for a long s, in either reading
             d["ruled"] = d["answer"]
             return "rule"
-        if real and not other and len(a[0]) > 3 and fuzz.ratio(a[0], b[0]) >= 60:
+        name = d["first"][0].strip("\"'“‘([")[:1].isupper()  # Hammer and Hanmer: a name can be right and in no word list
+        if real and not other and not name and len(a[0]) > 3 and fuzz.ratio(a[0], b[0]) >= 60:
             return "rule"
     return "ask"
+
+
+def plausible(d: dict) -> bool:
+    """Whether a third reading can be what is printed at the place: not a remark about the picture, a scrap of it or a whole line."""
+    said, sides = d["text"], [x for x in (d["first"], d["second"]) if x]
+    if re.search(r"(?i)\b(strip|transcription|illegible|unreadable|unclear|marked place)\b", said) or key(said) == "nothing":
+        return False
+    if len(said.split()) > max(len(x) for x in sides) + 2:
+        return False
+    return len(letters([said])) >= 0.6 * max(len(letters(x)) for x in (d["first"] or d["second"], min(sides, key=len)))
+
+
+def worn(d: dict, vocab: collections.Counter) -> str:
+    """What the judge read, when it is a broken-letter likeness of a real word: 'mcors' for 'moors'. The word is kept and listed."""
+    if d.get("answer") not in ("second", "neither") or len(d["first"]) != 1:
+        return ""
+    said = " ".join(d["second"]) if d["answer"] == "second" else d["text"]
+    a, b = key(d["first"][0]), key(said.replace(" ", ""))
+    if len(a) < 3 or not a.isalpha() or not b or a == b or not (known(a) or vocab[a] > 1) or known(b) or vocab[b] > 1:
+        return ""
+    return said if fuzz.ratio(a, b) >= 60 else ""
 
 
 def same_edges(old_word: str, new_word: str) -> str:

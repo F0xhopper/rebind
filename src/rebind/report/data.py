@@ -40,15 +40,17 @@ def review_items(a: Assembler) -> list[dict]:
             continue
         for d in t["diffs"]:
             if (
-                d["how"] not in ("ask", "review")
-                or d.get("answer") in ("first", "second")
+                not d.get("worn")
+                and (d["how"] not in ("ask", "review") or d.get("answer") in ("first", "second"))
                 or d["id"] in a.human
                 or d["id"] in a.accepted
             ):
                 continue
             before, after = context_of(t, d)
             why = ASK[d["kind"]]
-            if d.get("answer") == "neither":
+            if d.get("worn"):
+                why = f"The print looks like “{d['worn']}”. This was taken for worn type and “{d.get('used', '')}” kept. Is it a misprint?"
+            elif d.get("answer") == "neither":
                 why = "Neither reading matched the print; the judge read it a third way. Is that right?"
             out.append(
                 {
@@ -59,7 +61,7 @@ def review_items(a: Assembler) -> list[dict]:
                     "box": d["box"],
                     "strip": d["strip"],
                     "question": why,
-                    "risk": RISK[d["kind"]] + (d.get("answer") == "neither"),
+                    "risk": 1 if d.get("worn") else RISK[d["kind"]] + (d.get("answer") == "neither"),
                     "now": d.get("used", ""),
                     "candidates": [" ".join(d["first"]), " ".join(d["second"])] + ([d["text"]] if d.get("text") else []),
                     "before": before,

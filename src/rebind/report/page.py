@@ -30,7 +30,7 @@ def cut(book: Book, n: int, strip: list[int] | None, box: list[int] | None, widt
             area = (max(0, s[0] - 30), max(0, s[1] - tall), min(im.width, s[2] + 30), min(im.height, s[3] + tall))
         else:
             area = (0, 0, im.width, im.height // 3)
-        if box:
+        if box and box[2] >= box[0] and box[3] >= box[1]:
             ImageDraw.Draw(im).rectangle([box[0] - 5, box[1] - 5, box[2] + 5, box[3] + 5], outline=(190, 60, 20), width=4)
         part = im.crop(area)
     part.thumbnail((width, 700), Image.Resampling.LANCZOS)

@@ -230,3 +230,36 @@ def test_headings_told_apart_by_rules_alone():
     assert top.label == "chapter_heading"  # first on its page, so no space was measured above it
     assert guess_after(line("Some Ancient Customs and Superstitions.", gap=3.0), top) == "heading_continued"
     assert guess_after(line("\"Yes, I will leave my father's halls,", gap=3.0), top) != "heading_continued"
+
+
+def test_worn_type_keeps_the_real_word_and_says_so():
+    import collections
+
+    from rebind.reconcile.settle import rule, worn
+
+    none: collections.Counter[str] = collections.Counter()
+
+    def judged(first, second, answer="second", text=""):
+        return worn({"first": [first], "second": second.split(), "answer": answer, "text": text}, none)
+
+    assert judged("moors", "mcors") == "mcors"
+    assert judged("represented", "repr sented") == "repr sented"
+    assert judged("moors", "doors") == ""  # two real words: the judge decides
+    assert judged("moors", "mcors", "first") == ""
+    assert judged("Edward", "", "neither", "Johnson") == ""
+    assert rule({"kind": "word", "first": ["Hammer"], "second": ["Hanmer"]}, none, False) == "ask"
+
+
+def test_a_remark_or_a_scrap_is_not_taken_for_print():
+    from rebind.reconcile.settle import plausible
+
+    def third(first, second, text):
+        return plausible({"first": first.split(), "second": second.split(), "text": text})
+
+    assert third("Shoffold;", "Shefeld:", "Sheffield;")
+    assert third("", "m ason.", "mason.")
+    assert third("(1894),", ":18?4),", "(1824),")
+    assert not third("", "Thom as", "(the marked place isn't in this strip, please send the matching strip)")
+    assert not third("hood. But they", "boed.", "hood.")
+    assert not third("18[?]1. Sunday", "", "1891. OBADIAH STAFFORD. Stafford Obadiah. — Wesleyan Sunday")
+    assert not third("Sluice", "annand NOE", "nothing")

@@ -11,18 +11,21 @@ The library, the worker, the API and the command line work. Three books have bee
 | Book | Kind | Words | Both readings agreed | Spent | Left to review |
 |---|---|---|---|---|---|
 | Chesterton, *St. Francis of Assisi*, 1923 | Plain modern prose, 200 images | 45,217 | 99.7% | $0.56 | 0 |
-| Farmer, *Essay on the Learning of Shakespeare*, 1767 | Long s, footnotes, 70 images | 10,755 | 98.0% | $0.84 | 13 |
-| Evans, *Bradwell: Ancient and Modern*, 1912 | Two columns, portraits, lists, worn type, 164 images | 101,860 | 99.0% | $2.26 | 656 |
+| Farmer, *Essay on the Learning of Shakespeare*, 1767 | Long s, footnotes, 70 images | 10,759 | 98.0% | $0.95 | 8 |
+| Evans, *Bradwell: Ancient and Modern*, 1912 | Two columns, portraits, lists, worn type, 164 images | 101,915 | 99.0% | $4.68 | 207 |
 
 All three pass EPUBCheck with no errors or warnings. Agreement between the readings is not the same as accuracy. Only the first book has been compared with a separate checked text: 0.14% of words differed.
 
-The third book was finished without its paid settling and labelling steps, because the Claude account ran out of credit. That is why so much is left to review, and why its headings and verse were told apart by rules alone. Much of its $2.26 went on re-reading pages that did not need it. The cause is fixed, but the cost of a book like it has not been measured again.
+The third book reached its spending cap with its words settled but only 3 of 13 batches of headings and verse checked, so the rest were told apart by rules alone. Worn type and two columns make it dear: $1.97 went on settling about 600 places, and much of the $2.49 spent on reading went on re-reading pages that did not need it (since fixed). Its cost from a fresh start has not been measured.
 
 **Where the build differs from the plan below**
 
 - **Checker for modern print.** Kraken with PP-OCRv6 took 10 seconds or more a page. On a Mac the checker is now Apple's own recogniser (about 0.1 seconds a page), and elsewhere RapidOCR (about 2 seconds). Kraken is used only for old print with the long s.
 - **A third reading.** Where the fast checker agrees with less than 97.5% of a page, RapidOCR reads it too. A word that either checker saw counts as agreed.
 - **Finishing for free.** `"free": true` builds a book from what has already been paid for, with no paid call. Open doubts go to review.
+- **Worn type.** In modern print, when the judge reads a broken letter literally ("mcors" for "moors"), the real word is kept and the place is listed for review. Names are always put to the judge.
+- **The judge's remarks.** An answer that is a comment, a scrap or a whole line is thrown away, and the place goes to review.
+- **The judge runs at medium effort.** It gave the same answer as high effort on 59 of 60 places.
 - **Two columns and pictures among the text** came forward from step 7. Tables still go in as pictures of the page.
 
 | Step | State |

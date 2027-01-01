@@ -43,7 +43,7 @@ SETTLE = (
     "books contain misprints, old spellings and unusual names, and these must be kept as printed. Ignore differences outside the brackets, "
     "differences of capital letters and punctuation, and whether a long s is written ſ or s. A long s is the letter s: do not read it as f."
     "\n\nReply with one line only: A if transcription A matches the print at the marked place, B if transcription B does, or N followed by "
-    "the printed word or words if neither does."
+    "the printed word or words if neither does, with no remarks. If the marked place is not in the strip or cannot be read, reply ? alone."
 )
 
 STRIP = (
@@ -217,7 +217,7 @@ def settle(ctx: Context, strip: Image.Image, a: str, b: str, n: int) -> tuple[st
         [encode(strip), {"type": "text", "text": SETTLE.format(a=a, b=b)}],
         f"settle page {n}",
         max_tokens=8000,
-        effort="high",
+        effort="medium",  # the same answer as "high" on 59 of 60 places tried, for less
         hold=0.01,
     )
     line = r.text.strip().splitlines()[0].strip() if r.whole else ""
