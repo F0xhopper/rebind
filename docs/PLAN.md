@@ -6,7 +6,7 @@ How Rebind will be built. It rests on [`RESEARCH.md`](RESEARCH.md) ("R§3.2" poi
 
 ## 0. Where it stands (1 January 2027)
 
-The library, the worker, the API and the command line work. Four books have been through them:
+The library, the worker, the API and the command line work. Four books have been through them, and about 55 to 60 pages each of three more:
 
 | Book | Kind | Words | Both readings agreed | Spent | Left to review |
 |---|---|---|---|---|---|
@@ -14,8 +14,11 @@ The library, the worker, the API and the command line work. Four books have been
 | Farmer, *Essay on the Learning of Shakespeare*, 1767 | Long s, footnotes, 70 images | 10,759 | 98.0% | $1.18 | 13 |
 | Evans, *Bradwell: Ancient and Modern*, 1912 | Two columns, portraits, lists, worn type, 164 images | 101,865 | 99.1% | $4.93 | 194 |
 | Aquinas, *Concerning Being and Essence*, tr. Leckie, 1937 | Numbered lists, long footnotes, Latin, 104 images | 24,914 | 99.5% | $0.45 | 9 |
+| Britt, *Hymns of the Breviary and Missal*, 1922 | Latin and English verse side by side, 55 images | 13,426 | 98.4% | $0.97 | 29 |
+| Dionysius, *Divine Names*, tr. Rolt, 1920 | Long footnotes that run over pages, 61 images | 17,639 | 99.3% | $0.52 | 17 |
+| Scupoli, *Spiritual Combat*, tr. Barns, 1909 | Footnotes in three languages, chapter summaries, 55 images | 11,821 | 99.3% | $0.45 | 29 |
 
-The fourth is still in copyright in the United States, so it was a private test and none of its text is kept here. All four pass EPUBCheck with no errors or warnings. Agreement between the readings is not the same as accuracy. Only the first book has been compared with a separate checked text: 0.14% of words differed.
+The fourth is still in copyright in the United States, so it was a private test and none of its text is kept here. All seven pass EPUBCheck with no errors or warnings. Agreement between the readings is not the same as accuracy. Only the first book has been compared with a separate checked text: 0.14% of words differed.
 
 **Proofreading by eye.** Random pages were read against the scans by a second model, which was not told where errors were likely. Each round used pages not read before:
 
@@ -26,6 +29,8 @@ The fourth is still in copyright in the United States, so it was a private test 
 | 3. *Bradwell*, after the rules below | 8 | about 6,700 | 0, and one "æ" given as "ae" |
 | 3. *St. Francis* and *Essay*, after the rules below | 2, 3 | 495, about 620 | 0 |
 | 4. *Concerning Being and Essence*, as first built and then after its rules | 14, 12 | about 4,500, about 3,300 | 1, 1 (both a line-end hyphen wrongly kept, since fixed) |
+| 5. Three unseen books, before any rule was changed for them | 24 | about 7,800 | one line of 3 words missing |
+| 6. The same three, other pages, after the rules below | 18 | about 5,800 | 0 |
 
 In round 3 the reading order was right on all 13 pages. Five punctuation marks were certainly wrong, at least three of them specks or stains in the paper read as print. None found in 6,700 words still allows a true rate of up to about 1 in 2,200. The same model family read the book and proofread it, so a mistake both make would not show.
 
@@ -40,6 +45,23 @@ In round 3 the reading order was right on all 13 pages. Five punctuation marks w
 
 Still wrong: the level of an indented list entry is not shown, and italics sometimes take in the bracket or comma beside them.
 
+**Three more unseen books.** They were run with the rules frozen (only a crash on reading part of a book was mended), and 24 random pages were proofread before anything else was touched. Again the words were right and the structure was not. The hymnal had 14 stanzas turned into footnotes on 5 pages, and every chapter opening read in the *Spiritual Combat* was wrong. The rules that came out of it:
+
+- A raised number at the head of a stanza is not a footnote. Nor is "25." at the head of a paragraph where the notes have raised marks, nor a numbered remark in type as large as the text.
+- "(1)", "(2)" inside a note are its points, not new notes.
+- Where a chapter begins halfway down a page, each note at the foot goes to the chapter that has its mark. Before, marks at the end of a chapter lost their notes.
+- The last check had turned the ends of long notes into text. It can no longer do that to a note that runs over a page or whose mark is in the text.
+- Verse printed beside its translation takes its stanza breaks from the side where they are plain.
+- Italics under a chapter's title are a summary with a place of its own.
+
+| Certain faults in round 6 | Words | Accents, signs, stanza numbers | Notes | Italics | Structure |
+|---|---|---|---|---|---|
+| Hymnal, 6 pages | 0 | 11 | 2 | 0 | 5 |
+| Dionysius, 6 pages | 0 | 1 | 0 | 2 | 0 |
+| Spiritual Combat, 6 pages | 0 | 1 | 0 | 0 | 0 |
+
+The faults of notes and structure in that table have since been mended, but no fresh pages have been read since. Still wrong: the tiny stanza numbers are often misread or unread, and a few accents and ligatures are lost ("undefilèd", "cœlestium").
+
 **The last check.** Every finished page is now compared with its scan by Haiku, which may only report faults. It costs about $0.50 for 400 pages. A fault is mended only with a second witness: for the layout, a printed line that begins at the very words it names; for a word or italics, Sonnet looking at that strip. Mended pages are checked again, and a mend that did not help is taken back. The rest goes to review.
 
 - On 45 pages with a fault put in on purpose it reported 36: all 20 with missing, wrong or misplaced words, and 16 of the 25 with a fault of layout or italics. On 56 pages left alone it spoke of 5.
@@ -48,7 +70,7 @@ Still wrong: the level of an indented list entry is not shown, and italics somet
 
 **Layout.** All 135 text pages of *Bradwell* were labelled line by line by a model to make an answer key. Line faults fell from 3,119 to 676 of 15,955. The rules were written with that key in view, so a new book will do worse. What is left is mostly list entries taken for prose (about 240 lines), verse (85), and amounts lists shown as pictures.
 
-**Cost.** The amounts spent include tests, repeats and mistakes since fixed. From a fresh start the three would now cost about $0.30, $0.70 and $2.50 to $3. Those are worked out from the number of questions now asked, not from fresh runs. *Bradwell* reached its cap with only 3 batches of headings and verse checked, so the rest were told apart by rules alone.
+**Cost.** The amounts spent include tests, repeats and mistakes since fixed. The three unseen books cost $2.45 to $4.20 for 400 pages on their first run. From a fresh start the first three would now cost about $0.30, $0.70 and $2.50 to $3. Those are worked out from the number of questions now asked, not from fresh runs. *Bradwell* reached its cap with only 3 batches of headings and verse checked, so the rest were told apart by rules alone.
 
 **Where the build differs from the plan below**
 

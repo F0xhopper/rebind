@@ -17,6 +17,7 @@ def assembler() -> Any:
     from rebind.structure.assemble import Assembler
 
     a: Any = Assembler.__new__(Assembler)
+    a.stanzas = {}
     a.issues, a.sections, a.details, a.hyphens, a.fixes = [], [], {"title": "On Small Things"}, [], []
     return a
 

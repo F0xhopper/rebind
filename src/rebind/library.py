@@ -14,8 +14,8 @@ from .ingest import kind_of
 from .read import NOT_READ, in_scope
 
 ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,99}$")
-# dollars a page: low and high, from real books (docs/RESEARCH.md)
-PER_PAGE = {"standard": (0.002, 0.008), "careful": (0.02, 0.05), "offline": (0.0, 0.0)}
+# dollars a page: low and high, from seven real books (docs/PLAN.md). Crowded columns and old type cost up to 0.03
+PER_PAGE = {"standard": (0.003, 0.011), "careful": (0.02, 0.05), "offline": (0.0, 0.0)}
 
 
 class NoSuchBook(RebindError):

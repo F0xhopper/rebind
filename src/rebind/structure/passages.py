@@ -15,7 +15,7 @@ HEADING = re.compile(
 BARE = re.compile(r"(?i)(chapter|chap\.?|book|part)\s+([ivxlcdm]+|\d+)\W*")  # a number and no title
 LEADER = re.compile(r"(?:[.…·]\s?){4,}\s*\S")
 FINISHED = re.compile(r"[.!?:][\"'”’)\]]*$")
-CAPITAL = re.compile(r"^[\"“‘' (]*[A-Z]")
+CAPITAL = re.compile(r"^(?:\[\?\]\s)?[\"“‘' (]*[A-ZÆŒÀ-ÖØ-Þ]")  # [?]: the number of a stanza that nobody could read
 DITTO = re.compile(r"^(?:[„〃]|,,|,\s)")
 # a ditto mark, or a year and a dash: always a new item
 OPENS = re.compile(r"^(?:[„〃]|,,|,\s|[\d\[\]?]{4,6}(?:\s*\(about\))?\.?\s?[—–-])")

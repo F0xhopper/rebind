@@ -19,7 +19,7 @@ from ..read import NOT_READ, in_scope, is_old, offline
 from ..text import EDGE, is_number, key, letters, roman_value
 from . import pictures
 from .measure import Line, book_shape, fill, find_gutter, load, set_columns, weigh
-from .passages import BARE, FINISHED, HEADING, LEADER, REMOVED, TURN, entries, in_order, verses
+from .passages import BARE, CAPITAL, FINISHED, HEADING, LEADER, REMOVED, TURN, entries, in_order, verses
 
 VERSION = 6
 MODEL_LABELS = [
@@ -168,6 +168,18 @@ def settled(lines: list[Line]) -> None:
     heads = ("section_heading", "sub_heading", "heading_continued")
     for a, b in zip(lines, lines[1:], strict=False):  # a word or two of a line of verse, turned over
         words = len(b.text.split())
+        if a.label == "verse" and b.label == "body" and CAPITAL.match(b.text) and b.short > 3 and b.gap < 1.45:
+            after = lines[lines.index(b) + 1 : lines.index(b) + 2]
+            if (
+                after
+                and after[0].label == "verse"
+                and after[0].gap < 1.45
+                and b.col == after[0].col
+                and abs(b.indent - a.indent) < 1.5
+            ):
+                b.label, b.why = "verse", "between two lines of verse"
+        if a.guessed and a.label == "body" and b.label == "verse" and a.text[:1].isupper() and words < 12:
+            a.label, a.why = "verse", "the first line of the verse under it"
         if a.label == "verse" and b.label in ("verse", "body") and b.indent > a.indent + 1.5 and b.gap < 1.5 and a.why != TURN:
             if words <= 3 and b.text[:1].islower() or words <= 2 and not re.search(r"[.,;:!?][\"'”’)]*$", a.text):
                 b.label, b.why = "verse", TURN
@@ -390,6 +402,9 @@ def footnotes(pages: dict[int, list[Line]]) -> None:
             if "ref" not in live[i].tokens[0] and mark not in marked_above:
                 if any("ref" in live[k].tokens[0] and k not in heads for k in starts if k > i):
                     continue  # '25.' at the head of a paragraph, on a page whose notes have raised marks
+                above = [ln.size for ln in live[:i] if len(ln.text) > 12]
+                if rest and above and statistics.median(rest) > 0.95 * statistics.median(above):
+                    continue  # a numbered remark in type no smaller than the text
             small = not rest or sum(s < 0.96 for s in rest) >= 0.7 * len(rest)
             again = any(live[k].tokens[0].get("ref") == mark for k in starts if k > i)
             if again and mark not in marked_above:  # the mark at the head of a paragraph, and its note further down

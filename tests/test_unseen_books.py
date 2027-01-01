@@ -24,7 +24,7 @@ def test_the_number_of_a_stanza_is_not_a_footnote():
     for ln in page:
         ln.label = "verse"
     stanza_numbers(page)
-    assert page[4].tokens[0] == {"t": "2", "i": False}
+    assert page[4].tokens[0] == {"t": "2", "i": False, "stanza": True}
     page = lines_of(*[("2" if k in (2, 4) else "", t) for k, t in enumerate(LATIN + LATIN)], short=10.0)
     page[2].tokens = [*page[2].tokens[1:], page[2].tokens[0]]  # the mark is in the text above: a note in verse
     footnotes({1: page})
@@ -135,3 +135,56 @@ def test_a_word_of_verse_turned_over_stays_with_its_line():
     lines = [row(1, "A softer sound than this low", 0.3, label="verse", indent=2.0), row(2, "Name,", 0.32, indent=4.5, gap=0.9)]
     settled(lines)
     assert (lines[1].label, lines[1].why) == ("verse", TURN)
+
+
+def test_a_numbered_stanza_begins_afresh_at_the_top_of_a_page():
+    a = assembler()
+    a.sections = [{"blocks": []}]
+    before = row(1, "And so the night is gone.", 0.9, label="verse", indent=12.0)
+    para = {"type": "verse", "tokens": [], "lines": [{}]}
+    plain = row(2, "Luna prima lucet,", 0.1, label="verse", indent=12.0)
+    assert not a.starts(plain, before, para, "verse", True)
+    numbered = row(2, "3 Luna prima lucet,", 0.1, label="verse", indent=12.0)
+    numbered.tokens[0]["stanza"] = True
+    assert a.starts(numbered, before, para, "verse", True)
+
+
+def test_a_translation_breaks_where_the_verse_beside_it_does():
+    from rebind.structure.assemble import stanza_numbers, stanzas
+
+    left = [row(k, t, k / 20, ref="2" if k == 5 else "", label="verse", gap=0.9) for k, t in enumerate(LATIN + LATIN, 1)]
+    # here the space says that every second line begins a stanza
+    right = [row(k, "The moon is up", k / 20, label="verse", indent=12.0, gap=1.7 if k % 2 else 0.8) for k in range(1, 9)]
+    for ln in right:
+        ln.id += "r"
+    stanza_numbers(left)
+    got = stanzas([*left, *right])
+    assert [k for k, begins in got.items() if begins] == [(1, "5"), (1, "5r")]
+    assert stanzas([*left, *right[:-1]]) == {}
+
+
+def test_a_numbered_remark_as_large_as_the_text_is_not_a_note():
+    from rebind.structure.label import footnotes
+
+    page = [row(i, "the words of the text go on", i / 12, 0.92) for i in range(1, 8)]
+    page += [row(8, "1. Here the poet speaks of night,", 0.8, 0.92), row(9, "and here he speaks of day.", 0.85, 0.92)]
+    footnotes({1: page})
+    assert {ln.label for ln in page} == {"body"}
+
+
+def test_signs_and_figures_in_references():
+    from rebind.structure.assemble import section_signs
+
+    ln = row(1, "ch. iv. 7", 0.5)
+    ln.tokens.insert(2, {"ref": "§"})
+    section_signs([ln])
+    assert [t["t"] for t in ln.tokens] == ["ch.", "iv.", "§", "7"]
+    tokens = [{"t": "(540-"}]
+    assembler().run_on(tokens, [{"t": "604)"}, {"t": "Pope"}], 1)
+    assert [t["t"] for t in tokens] == ["(540-604)", "Pope"]
+
+
+def test_a_quotation_closed_before_a_dash_opens_rightly():
+    from rebind.structure.typography import typeset
+
+    assert typeset([{"t": "'evil"}, {"t": "is"}, {"t": "not,'—that"}])[0]["t"] == "‘evil"

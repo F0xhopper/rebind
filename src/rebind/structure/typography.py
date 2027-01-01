@@ -78,7 +78,7 @@ def typeset(tokens: list[dict], long_s: str = "modern") -> list[dict]:
                 closes -= 1
             else:
                 w = t["t"] = "’" + w[1:]
-        closes += bool(re.search(r"[\w.,;:!?…]’[”.,;:!?)—]*$", w)) and not re.search(r"s’$|th’$|o’$", w)
+        closes += bool(re.search(r"[\w.,;:!?…]’[”.,;:!?)]*(?:—|$)", w)) and not re.search(r"s’$|th’$|o’$", w)
     return upright_brackets(out)
 
 

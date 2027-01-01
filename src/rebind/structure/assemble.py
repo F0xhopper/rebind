@@ -164,8 +164,43 @@ def stanza_numbers(lines: list[Line]) -> None:
     """A raised number that opens a line of verse, with no such note on the page, is the number of the stanza."""
     feet = {x.tokens[0].get("ref") for x in lines if x.label == "footnote" and x.tokens}
     for ln in lines:
+        if ln.label == "verse" and len(ln.tokens) > 1 and ln.tokens[0].get("t") == "[?]":
+            ln.tokens[0]["stanza"] = True
         if ln.label == "verse" and len(ln.tokens) > 1 and (mark := ln.tokens[0].get("ref", "")).isdigit() and mark not in feet:
-            ln.tokens[0] = {"t": mark, "i": False}
+            ln.tokens[0] = {"t": mark, "i": False, "stanza": True}
+
+
+def section_signs(lines: list[Line]) -> None:
+    """In 'ch. iv. § 7' the sign is part of the reference and no mark of a note."""
+    for ln in lines:
+        for i, (t, after) in enumerate(zip(ln.tokens, ln.tokens[1:], strict=False)):
+            if i and t.get("ref") == "§" and re.match(r"\d|[ivxlc]+\b", after.get("t", "")):
+                ln.tokens[i] = {"t": "§", "i": False}
+
+
+def stanzas(lines: list[Line]) -> dict[tuple[int, str], bool]:
+    """Verse beside its translation, line for line: where the second has as many lines as the first, the first shows where the
+    stanzas of both begin. The space between the lines alone is a poor guide."""
+    out: dict[tuple[int, str], bool] = {}
+    runs: list[list[Line]] = [[]]
+    for ln in lines:
+        if ln.label in REMOVED:
+            continue
+        if ln.label != "verse" or runs[-1] and jumps(runs[-1][-1], ln):
+            runs.append([])
+        if ln.label == "verse" and ln.why != TURN:
+            runs[-1].append(ln)
+        elif ln.label != "verse":
+            runs.append([])
+    for a, b in zip(runs, runs[1:], strict=False):
+        if len(a) != len(b) or len(a) < 4 or not jumps(a[-1], b[0]) or b[0].indent < a[0].indent + 6:
+            continue
+        first = [k for k, ln in enumerate(a) if k and (ln.tokens[0].get("stanza") or ln.gap > 1.45)]
+        sizes = [y - x for x, y in zip([0, *first], [*first, len(a)], strict=True)]
+        if first and len(set(sizes[1:])) == 1 and sizes[0] <= sizes[1]:  # stanzas of one length, the first perhaps begun above
+            for run in (a, b):
+                out |= {(ln.page, ln.id): k in first for k, ln in enumerate(run) if k}
+    return out
 
 
 def summaries(lines: list[Line]) -> None:
@@ -211,6 +246,7 @@ class Assembler:
         self.result: dict = {}
         self.printed = {int(k): v for k, v in (book.read_json("labels", "printed.json", default={})).items()}
         self.pages: dict[int, list[Line]] = {}
+        self.stanzas: dict[tuple[int, str], bool] = {}  # lines of verse known to begin a stanza, or not to
         self.texts: dict[int, dict] = {}
         for p in self.scope:
             t = book.read_json("text", f"{p['n']:04d}.json")
@@ -230,7 +266,9 @@ class Assembler:
         for lines in self.pages.values():
             free_signs(lines)
             notes_within(lines)
+            section_signs(lines)
             stanza_numbers(lines)
+            self.stanzas |= stanzas(lines)
             summaries(lines)
         # how far this book sets the first line of a paragraph in: the commonest indent, and a line counts from 0.62 of it
         seen = collections.Counter(
@@ -433,6 +471,9 @@ class Assembler:
         more = [dict(t) for t in more]
         last = next((i for i in range(len(tokens) - 1, -1, -1) if "t" in tokens[i]), None)
         first = next((i for i, t in enumerate(more) if "t" in t), None)
+        if last is not None and first is not None and re.search(r"\d-$", tokens[last]["t"]) and more[first]["t"][:1].isdigit():
+            tokens[last] = {**tokens[last], "t": tokens[last]["t"] + more.pop(first)["t"]}  # 540-604, broken after the dash
+            last = None
         if (
             last is not None
             and first is not None
@@ -729,6 +770,10 @@ class Assembler:
             return False
         if label == "verse":
             beside = before.page == ln.page and before.col == ln.col and jumps(before, ln)  # back up, to the verse alongside
+            if (ln.page, ln.id) in self.stanzas:
+                return self.stanzas[ln.page, ln.id]
+            if ln.tokens[0].get("stanza") or top and abs(ln.indent - before.indent) > 6 and TERMINAL.search(before.text):
+                return True
             ends = bool(re.search(r"[.!?:;][\"'”’)\]]*$", before.text))
             return not top and (ln.gap > (1.45 if ends else 2) or beside)
         if label in ("epigraph", "summary", "attribution", "ending", "caption"):

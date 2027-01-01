@@ -86,7 +86,7 @@ GET /v1/books/francis
     { "name": "label", "state": "waiting" },
     { "name": "build", "state": "waiting" }
   ],
-  "cost": { "estimate_usd": [0.70, 1.90], "spent_usd": 0.21, "cap_usd": 5.00 },
+  "cost": { "estimate_usd": [0.72, 2.74], "spent_usd": 0.21, "cap_usd": 5.00 },
   "leaves_machine": ["anthropic"],
   "open_items": null,
   "files": []
