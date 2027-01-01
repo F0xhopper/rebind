@@ -628,6 +628,8 @@ class Assembler:
         if not top and ln.gap > 1.6 and 1.6 < local < 4 and ended:
             return True
         first_word = len(ln.text.split()[0]) / 2 if ln.text.split() else 2
+        if re.search(r":\s?[—–-]*$", last) and before.short > first_word + 3 and re.match(r"[\"“‘' ]*[A-Z]", ln.text):
+            return True  # what the colon led up to, on a line of its own
         base = before.indent if label == "quote" else 0.0
         if label == "quote" and before.indent > ln.indent + 0.7:
             base = ln.indent
@@ -650,6 +652,9 @@ class Assembler:
         self.sections[-1]["blocks"].append(b)
 
     def figure(self, b: dict) -> None:
+        box, widths = b.get("box"), sorted(ln.box[2] - ln.box[0] for ln in self.pages.get(b["page"], []) if ln.label != "caption")
+        if box and widths and not b.get("table"):  # a small portrait stays small beside the width of a full line
+            b["share"] = round(min(1.0, (box[2] - box[0]) / max(1, widths[int(0.9 * (len(widths) - 1))])), 2)
         """Never in the middle of a sentence: the paragraph being built carries on after it."""
         self.block(b)
 

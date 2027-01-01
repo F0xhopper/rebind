@@ -155,7 +155,7 @@ def set_columns(lines: list[Line], gutter: float | None) -> None:
             ln.margin = False
     for ln in lines:
         if gutter is not None and not ln.margin:
-            slack = 0.3 * (ln.box[3] - ln.box[1])
+            slack = max(0.3 * (ln.box[3] - ln.box[1]), 0.06 * (ln.box[2] - ln.box[0]))  # a hanging line may reach into the gutter
             ln.col = 1 if ln.box[2] <= gutter + slack else 2 if ln.box[0] >= gutter - slack else 0
 
 

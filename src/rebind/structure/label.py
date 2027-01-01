@@ -19,7 +19,7 @@ from ..read import NOT_READ, in_scope, is_old, offline
 from ..text import EDGE, is_number, key, letters, roman_value
 from . import pictures
 from .measure import Line, book_shape, fill, find_gutter, load, set_columns, weigh
-from .passages import BARE, HEADING, LEADER, REMOVED, entries, in_order, verses
+from .passages import BARE, FINISHED, HEADING, LEADER, REMOVED, entries, in_order, verses
 
 VERSION = 6
 MODEL_LABELS = [
@@ -149,7 +149,11 @@ def label(book: Book, ctx: Context) -> None:
 
 def settled(lines: list[Line]) -> None:
     """A sentence does not turn from text into quotation halfway: a line that carries one on keeps the label it began with."""
+    heads = ("section_heading", "sub_heading", "heading_continued")
     for a, b in zip(lines, lines[1:], strict=False):
+        if a.label in heads and b.label in heads[:2] and a.bold and b.bold and a.caps == b.caps and a.col == b.col:
+            if b.gap < 1.3 and not FINISHED.search(a.text):
+                b.label, b.why = "heading_continued", "carries on the heading above"
         if {a.label, b.label} == {"body", "quote"} and a.col == b.col and abs(a.indent - b.indent) < 0.5 and b.gap < 1.5:
             if a.short < 1.5 and not re.search(r"[.!?:][\"'”’)\]]*$", a.text):
                 b.label, b.why = a.label, "carries on the sentence above"
@@ -641,6 +645,11 @@ def guess_after(ln: Line, above: Line | None) -> str:
         and (ln.caps == above.caps or HEADING.match(above.text))
     ):
         return "heading_continued"
+    if above is not None and above.label == "caption" and above.col == ln.col and ln.centred and ln.gap < 1.6:
+        return "caption"
+    level = ln.bold and min(ln.indent, ln.short) > 0.6 and abs(ln.indent - ln.short) < 1.5  # bold, and set in the middle
+    if level and len(ln.text) < 80 and len(key(ln.text)) > 3 and (above is None or FINISHED.search(above.text)):
+        return "section_heading"
     if apart and ln.gap > 1.25 and len(ln.text) < 80 and not re.search(r"[,;]$", ln.text) and len(key(ln.text)) > 3:
         return "section_heading"
     if above is not None and above.label == "verse" and ln.short > 2 and ln.gap < 1.5:

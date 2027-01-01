@@ -15,7 +15,7 @@ HEADING = re.compile(
 BARE = re.compile(r"(?i)(chapter|book|part)\s+([ivxlcdm]+|\d+)\W*")  # a number and no title
 LEADER = re.compile(r"(?:[.…·]\s?){4,}\s*\S")
 FINISHED = re.compile(r"[.!?:][\"'”’)\]]*$")
-CAPITAL = re.compile(r"^[\"“‘' ]*[A-Z]")
+CAPITAL = re.compile(r"^[\"“‘' (]*[A-Z]")
 DITTO = re.compile(r"^(?:[„〃]|,,|,\s)")
 # a ditto mark, or a year and a dash: always a new item
 OPENS = re.compile(r"^(?:[„〃]|,,|,\s|[\d\[\]?]{4,6}(?:\s*\(about\))?\.?\s?[—–-])")
@@ -138,7 +138,7 @@ def stretch(lines: list[Line], i: int) -> int:
         # a full line belongs only if it starts where the verse starts; in verse set in from the margin, so must a turned one
         fits = abs(ln.indent - edge) < 0.45 or (edge < 0.5 and ln.indent < 0.5)
         # an opening quotation mark hangs to the left of the verse it opens
-        fits = fits or (not parts[-1] and ln.text[:1] in "\"“‘'" and 0 < edge - ln.indent < 1.3)
+        fits = fits or (not parts[-1] and ln.text[:1] in "\"“‘'" and 0 < edge - ln.indent < 2.2)
         apart = ln.indent > edge + 3 and parts[-1]  # a name set to the right under the verse
         opens = not parts[-1] and re.search(r":\s?[—–-]*$", end(k))  # the prose that leads into it
         if (fits or (short(k) and k + 1 not in turns and ln.indent > edge - 1.3)) and not apart and not opens:

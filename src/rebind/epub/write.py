@@ -171,8 +171,10 @@ class Writer:
         )[:400].replace("\n", "; ")
         self.described += bool(b.get("table") or caption)
         mark = self.page_mark({"page": b["printed"]}, where) if b.get("printed") else ""
+        share = b.get("share", 1.0)
+        size = f' style="width: {max(35, round(100 * share))}%"' if share < 0.9 else ""
         return (
-            f'<figure>{mark}<img src="{name}" alt="{esc(alt)}"/>'
+            f'<figure>{mark}<img src="{name}" alt="{esc(alt)}"{size}/>'
             + (f"<figcaption>{esc(caption).replace(chr(10), '<br/>')}</figcaption>" if caption else "")
             + "</figure>"
         )

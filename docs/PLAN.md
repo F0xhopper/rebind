@@ -11,22 +11,23 @@ The library, the worker, the API and the command line work. Three books have bee
 | Book | Kind | Words | Both readings agreed | Spent | Left to review |
 |---|---|---|---|---|---|
 | Chesterton, *St. Francis of Assisi*, 1923 | Plain modern prose, 200 images | 45,217 | 99.7% | $0.59 | 0 |
-| Farmer, *Essay on the Learning of Shakespeare*, 1767 | Long s, footnotes, 70 images | 10,759 | 98.0% | $1.05 | 9 |
-| Evans, *Bradwell: Ancient and Modern*, 1912 | Two columns, portraits, lists, worn type, 164 images | 101,883 | 99.1% | $4.68 | 241 |
+| Farmer, *Essay on the Learning of Shakespeare*, 1767 | Long s, footnotes, 70 images | 10,759 | 98.0% | $1.05 | 8 |
+| Evans, *Bradwell: Ancient and Modern*, 1912 | Two columns, portraits, lists, worn type, 164 images | 101,865 | 99.1% | $4.68 | 188 |
 
 All three pass EPUBCheck with no errors or warnings. Agreement between the readings is not the same as accuracy. Only the first book has been compared with a separate checked text: 0.14% of words differed.
 
-**Proofreading by eye.** Twelve random pages were read against the scans by a second model, which was not told where errors were likely:
+**Proofreading by eye.** Random pages were read against the scans by a second model, which was not told where errors were likely. Each round used pages not read before:
 
-| Book | Pages | Words | Wrong, missing or added words |
+| Round | Pages | Words | Wrong, missing or added words |
 |---|---|---|---|
-| *St. Francis* | 3 | 773 | 0 |
-| *Essay* | 3 | 628 | 0 in the text of the book |
-| *Bradwell* | 6 | 4,092 | 5 (0.12%), and 2 broken dates marked as unreadable |
+| 1. *St. Francis*, *Essay*, *Bradwell* | 3, 3, 6 | 773, 628, 4,092 | 0, 0, 5 |
+| 2. *Bradwell* | 8 | 6,314 | 4 |
+| 3. *Bradwell*, after the rules below | 8 | about 6,700 | 0, and one "æ" given as "ae" |
+| 3. *St. Francis* and *Essay*, after the rules below | 2, 3 | 495, about 620 | 0 |
 
-This is a small sample. Three *Bradwell* pages already known to be faulty were left out of the draw, so its true rate was probably a little worse. None of the *Essay* pages had footnotes or Greek. The causes found were fixed afterwards, and the new rules have not been proofread on fresh pages.
+In round 3 the reading order was right on all 13 pages. Five punctuation marks were certainly wrong, at least three of them specks or stains in the paper read as print. None found in 6,700 words still allows a true rate of up to about 1 in 2,200. The same model family read the book and proofread it, so a mistake both make would not show.
 
-Labels are weaker than words: 76 of 822 lines on the six *Bradwell* pages had the wrong one, 70 of them in lists. Lists now have their own rule and their own label, `entry`.
+**Layout.** All 135 text pages of *Bradwell* were labelled line by line by a model to make an answer key. Line faults fell from 3,119 to 676 of 15,955. The rules were written with that key in view, so a new book will do worse. What is left is mostly list entries taken for prose (about 240 lines), verse (85), and amounts lists shown as pictures.
 
 **Cost.** The amounts spent include tests, repeats and mistakes since fixed. From a fresh start the three would now cost about $0.30, $0.70 and $2.50 to $3. Those are worked out from the number of questions now asked, not from fresh runs. *Bradwell* reached its cap with only 3 batches of headings and verse checked, so the rest were told apart by rules alone.
 
@@ -40,6 +41,11 @@ Labels are weaker than words: 76 of 822 lines on the six *Bradwell* pages had th
 - **No questions about text the book leaves out.** Running heads, page numbers, catchwords and contents pages are labelled first and not paid for.
 - **The printer's own misprints** ("hestitate") are no longer settled by a rule. The judge looks, and if it reads a word nobody knows, a person is asked.
 - **Bold type, captions, lists and gutters** are found by measurement, at no cost.
+- **Passages, not lines.** Verse and lists are recognised from several lines together. Where a picture is set across two columns, the order is the one whose sentences run on.
+- **Pictures** are cut out one by one, with their own captions, and shown at their printed size. Pages printed sideways are turned upright. Two lists side by side in one column stay a picture, so that names are not read across.
+- **Words from elsewhere on the page.** Lettering in a picture or a caption that only the checker saw is no longer put into a sentence. It is listed for review.
+- **Review order.** Changed words and unreadable marks come first, structure last. A careful reading already paid for is used to question the text, at no cost.
+- **Contents.** The contents page shows chapters only when there are more than 60 headings. The reading app's own menu has them all.
 - **The judge's remarks.** An answer that is a comment, a scrap or a whole line is thrown away, and the place goes to review.
 - **The judge runs at medium effort.** It gave the same answer as high effort on 59 of 60 places.
 - **Two columns and pictures among the text** came forward from step 7. Tables still go in as pictures of the page.

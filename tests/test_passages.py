@@ -76,7 +76,8 @@ def test_verse_is_known_by_its_passage_and_prose_is_not():
             ("hill;", 20),
             ("Through the rent sails the moonbeams", 3),
             ("Fell on the silent waters", 5),
-            ("And lit the broken wheel.", 6),
+            ("(And lit the broken wheel", 6),
+            ("That turned no more.)", 9),
         ]
     )
     verses({1: poem})
@@ -84,6 +85,7 @@ def test_verse_is_known_by_its_passage_and_prose_is_not():
         False,
         False,
         True,
+        False,
         False,
         False,
         False,
@@ -301,3 +303,27 @@ def test_a_short_pair_of_lists_counts_on_a_page_that_has_a_long_one():
     alone = side(0)[:5]
     side_by_side(alone)
     assert all(ln.label == "body" for ln in alone)
+
+
+def test_bold_lines_in_the_middle_are_headings_however_tight_the_space():
+    from rebind.structure.label import guess_after, settled
+
+    above = line("a", [50, 0, 800, 30], "the end of a paragraph.", col=1)
+    head = line("b", [300, 40, 500, 70], "Cresswell.", col=1, weight=1.5, indent=7.8, short=8.0, gap=0.9)
+    assert guess_after(head, above) == "section_heading"
+    plain = line("c", [300, 40, 500, 70], "Cresswell.", col=1, weight=1.0, indent=7.8, short=8.0, gap=0.9)
+    assert guess_after(plain, above) != "section_heading"
+    under = line("d", [300, 40, 500, 70], "Preacher 63 Years.", col=1, weight=1.5, indent=7.8, short=8.0, gap=0.9)
+    assert guess_after(under, line("e", [300, 0, 500, 30], "REV. R. SHENTON.", col=1, label="caption")) == "caption"
+    first = line("f", [200, 0, 600, 30], "Ancient Barrows Explored: Human", col=1, weight=1.5, label="section_heading")
+    rest = line("g", [300, 40, 500, 70], "Remains Found.", col=1, weight=1.5, label="section_heading", gap=1.1)
+    settled([first, rest])
+    assert rest.label == "heading_continued"
+
+
+def test_a_line_hanging_into_the_gutter_stays_in_its_column():
+    from rebind.structure.measure import set_columns
+
+    lines = [line(0, [980, 0, 1861, 40]), line(1, [60, 0, 930, 40]), line(2, [300, 0, 1600, 40])]
+    set_columns(lines, 1010.0)
+    assert [ln.col for ln in lines] == [2, 1, 0]
