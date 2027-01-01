@@ -36,7 +36,7 @@ In round 3 the reading order was right on all 13 pages. Five punctuation marks w
 - A chapter with only a number over it takes its name in the menu from the printed contents.
 - Notes numbered through the book keep their printed numbers, and the run corrects a misread figure (13 read as 18).
 - Italics that run over the end of a line are kept. They used to stop there.
-- Line-end hyphens in names are joined unless the book or a word list says otherwise. This also corrected eight words in the older books.
+- Line-end hyphens in names are joined unless the book or a word list says otherwise. This also corrected ten words in the older books.
 
 Still wrong: the level of an indented list entry is not shown, and italics sometimes take in the bracket or comma beside them.
 

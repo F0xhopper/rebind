@@ -49,7 +49,7 @@ def test_a_number_over_a_title_belongs_to_it():
 def test_a_line_of_a_note_that_opens_with_a_figure_is_not_a_new_note():
     a = assembler()
     notes = {"mark": "4", "page": 1}
-    line = row(9, "335 b 8. The Oxford edition.", 0.9, 0.85)
+    line = row(9, "335 and the lines after it.", 0.9, 0.85)
     assert not a.next_note(line, notes, [line])
     assert a.next_note(row(9, "5 See above.", 0.9, 0.85), notes, [])
 
@@ -111,12 +111,12 @@ def test_italics_run_over_the_end_of_a_line():
     def italic(*lines: str) -> list[list[bool]]:
         return [[t["i"] for t in parse_line(x) if "t" in t] for x in carry_italics(list(lines))]
 
-    assert italic("I also mention _The", "Logic of William,_ by Moody") == [
+    assert italic("He also wrote _The", "Life of Johnson,_ by Boswell") == [
         [False, False, False, True],
         [True, True, True, False, False],
     ]
     assert italic("the book _On Being_", "and the book _On Essence_ too")[1] == [False, False, False, True, True, False]
-    assert italic("disposed (_se", "habebit_) as a part") == [[False, True], [True, False, False, False]]
+    assert italic("said (_ad", "hoc_) as a rule") == [[False, True], [True, False, False, False]]
 
 
 def test_one_word_in_single_quotes_opens_rightly():
